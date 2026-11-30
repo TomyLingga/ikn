@@ -20,6 +20,8 @@ return [
         ['order_attachments', 'media_id'],
         ['chat_messages', 'attachment_media_id'],
         ['quote_requests', 'attachment_media_id'],
+        // Lampiran perubahan status permintaan RFQ/sampel, mis. Delivery Order (ASUMSI A-112).
+        ['request_status_history_attachments', 'media_id'],
     ],
 
     // [tabel, kolom jsonb, kunci] yang menyimpan id media di dalam JSON (mis. gambar QRIS metode bayar).

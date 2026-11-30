@@ -93,6 +93,8 @@ class RequestEntryPointsTest extends TestCase
     public function test_partnership_request_cards_and_migration_round_trip(): void
     {
         $this->seedSite();
+        // Keadaan sebelum kartu "Lacak permintaan" (2026_12_01_000140), yang diuji di RequestTrackingEntryTest.
+        (new \AddRequestTrackingCardToPartnershipPage())->down();
         $section = $this->section('kemitraan', 'permintaan-produk');
         $urls = fn () => array_column($section->fresh()->content['items'], 'url');
 
@@ -113,6 +115,8 @@ class RequestEntryPointsTest extends TestCase
     public function test_footer_menu_gets_request_links_without_touching_the_navbar(): void
     {
         $this->seedSite();
+        // Keadaan sebelum tautan "Lacak Permintaan" (2026_12_01_000130), yang diuji di RequestTrackingEntryTest.
+        (new \AddRequestTrackingLinkToFooterMenu())->down();
         $footerUrls = fn () => array_column($this->getJson('/api/v1/content/menus/footer')->assertOk()->json('data.items'), 'url');
         $headerBefore = $this->getJson('/api/v1/content/menus/header')->json('data.items');
         $expected = ['/', '/tentang', '/bisnis', '/kualitas', '/keberlanjutan', '/media', '/kemitraan', '/permintaan/penawaran', '/permintaan/sampel', '/kontak'];

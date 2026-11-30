@@ -1209,6 +1209,7 @@ class CmsPageSeeder extends Seeder
                 'items' => [
                     ['icon' => 'bag', 'title' => $t('Pesan dari katalog', 'Order from the catalog'), 'body' => $t('Pelanggan perusahaan yang terdaftar bisa melihat harga dan stok, lalu memesan online.', 'Registered business customers can see prices and stock and order online.'), 'url' => '/catalog', 'link_label' => $t('Buka katalog', 'Open catalog')],
                     ...self::requestCards($t),
+                    self::requestTrackCard($t),
                     ['icon' => 'package', 'title' => $t('Brosur & safety data sheet', 'Brochures & safety data'), 'body' => $t('Unduh brosur produk dan safety data sheet Resiprene 35.', 'Download product brochures and the Resiprene 35 safety data sheet.'), 'url' => '/bisnis#unduhan', 'link_label' => $t('Ke unduhan', 'Go to downloads')],
                     ['icon' => 'chat', 'title' => $t('Live chat & WhatsApp', 'Live chat & WhatsApp'), 'body' => $t('Pakai tombol di pojok kanan bawah halaman untuk menghubungi tim marketing kami.', 'Use the buttons at the bottom right of the page to reach our marketing team.'), 'url' => '/kontak', 'link_label' => $t('Info kontak', 'Contact details')],
                 ],
@@ -1297,6 +1298,12 @@ class CmsPageSeeder extends Seeder
             ['icon' => 'tag', 'title' => $t('Minta penawaran', 'Request a quotation'), 'body' => $t('Produk bertanda Penawaran, seperti membran filter press dan kopling karet, diberi harga sesuai permintaan.', 'Products marked Quote, such as filter press membranes and rubber couplings, are priced on request.'), 'url' => '/permintaan/penawaran', 'link_label' => $t('Kirim permintaan', 'Send a request')],
             ['icon' => 'flask', 'title' => $t('Minta sampel', 'Request a sample'), 'body' => $t('Coba produk sebelum memesan. Isi data perusahaan dan alamat kirim, lalu tim IKN meninjau permintaan Anda.', 'Try a product before you order. Fill in your company details and shipping address, and the IKN team will review your request.'), 'url' => '/permintaan/sampel', 'link_label' => $t('Ajukan sampel', 'Request a sample')],
         ];
+    }
+
+    /** Kartu "Lacak permintaan" sesudah kartu sampel (halaman /permintaan). Dipakai seeder + migrasi 2026_12_01_000140. */
+    public static function requestTrackCard(callable $t): array
+    {
+        return ['icon' => 'search', 'title' => $t('Lacak permintaan', 'Track a request'), 'body' => $t('Sudah mengajukan penawaran atau sampel? Lihat statusnya dengan nomor permintaan dan email PIC.', 'Already sent a quote or sample request? Check its status with the request number and PIC email.'), 'url' => '/permintaan', 'link_label' => $t('Lacak permintaan', 'Track request')];
     }
 
     /** Tombol section logo pelanggan Keberlanjutan menuju Kemitraan (dipakai seeder + migrasi data 2026_11_30_000510). */

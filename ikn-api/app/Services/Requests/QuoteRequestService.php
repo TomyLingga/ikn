@@ -17,8 +17,12 @@ use Illuminate\Http\UploadedFile;
  */
 class QuoteRequestService
 {
-    public function __construct(private RequestIntake $intake, private RequestWorkflow $workflow, private MediaService $media)
-    {
+    public function __construct(
+        private RequestIntake $intake,
+        private RequestWorkflow $workflow,
+        private MediaService $media,
+        private RequestStatusAttachments $attachments,
+    ) {
     }
 
     /**
@@ -60,11 +64,32 @@ class QuoteRequestService
      * berdasarkan status basi. Selama ada putaran penawaran berjalan (quoted/accepted) admin hanya bisa menutup atau
      * membatalkan; status penawaran lain hanya lewat RfqOfferService.
      *
+     * Lampiran opsional (ASUMSI A-112) ditautkan ke baris riwayat di transaksi yang sama; gagal = berkas dihapus lagi.
+     *
+     * @param  array<int, UploadedFile>  $files
+     *
      * @throws \App\Exceptions\ApiException 409 INVALID_TRANSITION
      */
-    public function manualTransition(QuoteRequest $request, string $to, User $admin, ?string $note = null): QuoteRequest
+    public function manualTransition(QuoteRequest $request, string $to, User $admin, ?string $note = null, array $files = []): QuoteRequest
     {
-        return $this->workflow->transition($request, $to, $admin, $note, [], [], true, fn (QuoteRequest $locked) => $locked->manualTransitions());
+        $media = $files ? $this->attachments->upload($files, $admin) : [];
+
+        try {
+            return $this->workflow->transition(
+                $request,
+                $to,
+                $admin,
+                $note,
+                [],
+                [],
+                true,
+                fn (QuoteRequest $locked) => $locked->manualTransitions(),
+                fn ($locked, $history) => $media ? $this->attachments->attach($history, $media) : null,
+            );
+        } catch (\Throwable $e) {
+            $this->attachments->discard($media);
+            throw $e;
+        }
     }
 
     /**

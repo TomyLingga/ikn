@@ -34,6 +34,7 @@ export interface RequestAddress {
 
 export interface RequestItemInput {
   productId: number | null;
+  /** RFQ saja; sampel tidak mengirim jumlah (ditentukan tim IKN saat menyetujui, ASUMSI A-112). */
   quantity: number;
   specNote: string;
 }
@@ -55,9 +56,13 @@ export interface RequestItem {
   productId: number | null;
   productSlug: string | null;
   productName: I18n;
-  quantity: number;
+  /** Jumlah dari pemohon. Sampel: null, kecuali data lama sebelum ASUMSI A-112. */
+  quantity: number | null;
   unit: string | null;
   specNote: string | null;
+  /** Sampel: jumlah dan satuan yang disetujui tim IKN (null sebelum disetujui). */
+  approvedQuantity?: number | null;
+  approvedUnit?: string | null;
 }
 
 export interface RequestHistoryEntry {
@@ -68,6 +73,8 @@ export interface RequestHistoryEntry {
   actorType: 'admin' | 'customer' | 'guest' | 'system';
   actorName: string | null;
   meta: Record<string, unknown> | null;
+  /** Berkas yang dilampirkan admin pada perubahan status ini (mis. Delivery Order, ASUMSI A-112). */
+  attachments?: RequestAttachment[];
   createdAt: string;
 }
 
@@ -90,7 +97,7 @@ export interface RequestSummary {
   countryCode: string | null;
   city: string | null;
   itemCount: number;
-  items: { productName: I18n; quantity: number; unit: string | null }[];
+  items: { productName: I18n; quantity: number | null; unit: string | null; approvedQuantity?: number | null; approvedUnit?: string | null }[];
   isGuest: boolean;
   createdAt: string;
   statusChangedAt: string | null;
@@ -380,4 +387,21 @@ export function requestTrackHref(portal: boolean, number?: string): string {
 
 export function formatQuantity(value: number, lang: Lang): string {
   return new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'id-ID', { maximumFractionDigits: 2 }).format(value);
+}
+
+/**
+ * Teks jumlah satu baris permintaan untuk daftar dan ringkasan. Sampel (ASUMSI A-112): jumlah disetujui tim IKN;
+ * sebelum disetujui "Ditentukan tim IKN"; jumlah dari pemohon hanya ada di data lama dan diberi keterangan.
+ */
+export function itemQuantityText(
+  kind: RequestKind,
+  item: { quantity: number | null; unit: string | null; approvedQuantity?: number | null; approvedUnit?: string | null },
+  lang: Lang,
+): string {
+  if (kind === 'sample') {
+    if (item.approvedQuantity != null) return `${formatQuantity(item.approvedQuantity, lang)} ${item.approvedUnit || item.unit || ''}`.trim();
+    if (item.quantity != null) return `${`${formatQuantity(item.quantity, lang)} ${item.unit || ''}`.trim()} (${lang === 'en' ? 'requested, old data' : 'diminta, data lama'})`;
+    return lang === 'en' ? 'Set by PT IKN' : 'Ditentukan tim IKN';
+  }
+  return item.quantity != null ? `${formatQuantity(item.quantity, lang)} ${item.unit || ''}`.trim() : '-';
 }

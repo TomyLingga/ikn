@@ -107,6 +107,8 @@ export function uploadLimitKb(path: string, file: File, limits: UploadLimits): n
   if (/\/attachments$/.test(p)) return limits.attachmentKb;
   // Lampiran permintaan penawaran (RFQ, ASUMSI A-100): PDF/gambar ≤ config requests.attachment_max_kb (10 MB, sama dengan lampiran order).
   if (/^\/quote-requests$/.test(p)) return limits.attachmentKb;
+  // Lampiran ubah status RFQ/sampel oleh admin (Delivery Order dsb., ASUMSI A-112): sama dengan lampiran order.
+  if (/^\/admin\/(quote|sample)-requests\/[^/]+\/status$/.test(p)) return limits.attachmentKb;
   // Pesan chat berlampiran: /customer/chat/messages, /chat/guest/messages, /admin/chats/{id}/messages.
   if (/(^|\/)chats?(\/|$)/.test(p) && /\/messages$/.test(p)) return limits.chatKb;
   if (/^\/(admin\/)?wbs/.test(p) || p.startsWith('/admin/help-guide')) return limits.wbsKb;

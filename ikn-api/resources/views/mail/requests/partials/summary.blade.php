@@ -32,7 +32,18 @@
         <tr>
             <td style="padding:8px 14px;color:#6b7280;border-top:1px solid #f3f4f6;">{{ I18n::pick($item->product_name, $loc) }}</td>
             <td style="padding:8px 14px;border-top:1px solid #f3f4f6;">
-                {{ F::quantity($item->quantityValue(), $loc) }} {{ $item->unit }}
+                @if ($item instanceof \App\Models\SampleRequestItem)
+                    {{-- Sampel: jumlah ditentukan tim IKN (ASUMSI A-112); jumlah dari pemohon hanya ada di data lama. --}}
+                    @if ($item->approvedQuantity() !== null)
+                        {{ F::quantity($item->approvedQuantity(), $loc) }} {{ $item->approved_unit }}
+                    @elseif ($item->requestedQuantity() !== null)
+                        {{ F::quantity($item->requestedQuantity(), $loc) }} {{ $item->unit }} <span style="color:#6b7280;font-size:13px;">({{ __('requests.mail.label.requested_legacy', [], $loc) }})</span>
+                    @else
+                        <span style="color:#6b7280;">{{ __('requests.mail.label.quantity_by_team', [], $loc) }}</span>
+                    @endif
+                @else
+                    {{ F::quantity($item->quantityValue(), $loc) }} {{ $item->unit }}
+                @endif
                 @if ($item->spec_note)
                     <br><span style="color:#6b7280;font-size:13px;">{{ $item->spec_note }}</span>
                 @endif

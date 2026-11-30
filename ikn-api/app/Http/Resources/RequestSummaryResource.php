@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\QuoteRequest;
 use App\Models\SampleRequest;
+use App\Models\SampleRequestItem;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -30,9 +31,9 @@ class RequestSummaryResource extends JsonResource
             'itemCount' => $items->count(),
             'items' => $items->map(fn ($item) => [
                 'productName' => $item->product_name,
-                'quantity' => $item->quantityValue(),
+                'quantity' => $item->requestedQuantity(),
                 'unit' => $item->unit,
-            ])->values(),
+            ] + ($item instanceof SampleRequestItem ? ['approvedQuantity' => $item->approvedQuantity(), 'approvedUnit' => $item->approved_unit] : []))->values(),
             'isGuest' => $this->user_id === null,
             'createdAt' => optional($this->created_at)->toApiString(),
             'statusChangedAt' => optional($this->status_changed_at)->toApiString(),

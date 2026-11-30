@@ -7,7 +7,7 @@ import { FileLink } from '@/components/FileViewer';
 import Icon from '@/components/Icon';
 import StatusBadge from '@/components/StatusBadge';
 import { useLang } from '@/components/LanguageProvider';
-import { tr } from '@/lib/cms';
+import { tr, type I18n } from '@/lib/cms';
 import { countryName, useCountries } from '@/lib/countries';
 import { formatDate, formatDateTime } from '@/lib/format';
 import {
@@ -15,6 +15,7 @@ import {
   SHIPPING_PAYER_LABELS,
   addressText,
   formatQuantity,
+  itemQuantityText,
   requestStatusLabel,
   requestStatusTone,
   type RequestDetail,
@@ -55,6 +56,15 @@ export default function RequestDetailView({ request, forAdmin = false, aside, of
     if (typeof meta.courier === 'string') parts.push(`${t('Kurir', 'Courier')}: ${meta.courier}`);
     if (typeof meta.trackingNumber === 'string') parts.push(`${t('Resi', 'Tracking no.')}: ${meta.trackingNumber}`);
     return parts.length ? parts.join(' · ') : null;
+  };
+
+  // Jumlah sampel yang disetujui pada langkah ini (meta.approvedItems, ASUMSI A-112).
+  const approvedText = (row: RequestHistoryEntry): string | null => {
+    const rows = Array.isArray(row.meta?.approvedItems) ? (row.meta?.approvedItems as { productName?: unknown; quantity?: unknown; unit?: unknown }[]) : [];
+    const parts = rows
+      .filter((r) => typeof r.quantity === 'number')
+      .map((r) => `${tr((r.productName ?? '') as I18n | string, lang)} ${formatQuantity(r.quantity as number, lang)} ${typeof r.unit === 'string' ? r.unit : ''}`.trim());
+    return parts.length ? `${t('Jumlah disetujui', 'Approved quantity')}: ${parts.join(', ')}` : null;
   };
 
   return (
@@ -136,7 +146,19 @@ export default function RequestDetailView({ request, forAdmin = false, aside, of
                   {formatDateTime(row.createdAt, lang)} · {actorText(row)}
                 </small>
                 {metaText(row) && <p className={styles.meta}>{metaText(row)}</p>}
+                {approvedText(row) && <p className={styles.meta}>{approvedText(row)}</p>}
                 {row.note && <p className={styles.note}>{row.note}</p>}
+                {row.attachments && row.attachments.length > 0 && (
+                  <ul className={styles.files}>
+                    {row.attachments.map((file) => (
+                      <li key={file.id}>
+                        <FileLink file={{ url: file.url, name: file.originalName, mime: file.mime }} className={styles.attachment}>
+                          <Icon name="paperclip" size={14} /> {file.originalName}
+                        </FileLink>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </li>
           ))}
@@ -149,7 +171,7 @@ export default function RequestDetailView({ request, forAdmin = false, aside, of
           <thead>
             <tr>
               <th>{t('Produk', 'Product')}</th>
-              <th className={styles.num}>{t('Jumlah', 'Quantity')}</th>
+              <th className={styles.num}>{isSample ? t('Jumlah disetujui', 'Approved quantity') : t('Jumlah', 'Quantity')}</th>
               <th>{t('Catatan', 'Note')}</th>
             </tr>
           </thead>
@@ -157,8 +179,8 @@ export default function RequestDetailView({ request, forAdmin = false, aside, of
             {request.items.map((item) => (
               <tr key={item.id}>
                 <td data-label={t('Produk', 'Product')}>{tr(item.productName, lang)}</td>
-                <td data-label={t('Jumlah', 'Quantity')} className={styles.num}>
-                  {formatQuantity(item.quantity, lang)} {item.unit}
+                <td data-label={isSample ? t('Jumlah disetujui', 'Approved quantity') : t('Jumlah', 'Quantity')} className={styles.num}>
+                  {itemQuantityText(request.kind, item, lang)}
                 </td>
                 <td data-label={t('Catatan', 'Note')}>{item.specNote || '—'}</td>
               </tr>

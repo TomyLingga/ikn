@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\QuoteRequest;
 use App\Models\User;
 use App\Services\Chat\ChatService;
+use App\Services\Requests\RequestStatusAttachments;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 // Akses berkas privat: admin aktif, atau customer pemilik order untuk bukti bayar dan lampiran order miliknya
@@ -27,6 +28,13 @@ class MediaPolicy
         $chat = app(ChatService::class)->userCanViewAttachment($user, $media);
         if ($chat !== null) {
             return $chat;
+        }
+
+        // Lampiran status permintaan RFQ/sampel (ASUMSI A-112): admin bermodul orders atau customer pemilik permintaan.
+        // Tamu memakai rute bertoken GET /requests/track/{token}/files/{media}.
+        $requestFile = app(RequestStatusAttachments::class)->userCanView($user, $media);
+        if ($requestFile !== null) {
+            return $requestFile;
         }
 
         if ($user->isAdmin()) {

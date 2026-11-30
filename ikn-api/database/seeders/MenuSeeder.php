@@ -69,6 +69,7 @@ class MenuSeeder extends Seeder
             $byKey['media'],
             self::i('kemitraan', 'Kemitraan', 'Partnership', '/kemitraan'),
             ...self::footerRequestItems(),
+            self::footerTrackItem(),
             $byKey['kontak'],
         ];
     }
@@ -80,6 +81,12 @@ class MenuSeeder extends Seeder
             self::i('minta-penawaran', 'Minta Penawaran', 'Request a Quote', '/permintaan/penawaran'),
             self::i('minta-sampel', 'Minta Sampel', 'Request a Sample', '/permintaan/sampel'),
         ];
+    }
+
+    /** Halaman lacak permintaan untuk tamu (/permintaan). Dipakai seeder + migrasi 2026_12_01_000130. */
+    public static function footerTrackItem(): array
+    {
+        return self::i('lacak-permintaan', 'Lacak Permintaan', 'Track a Request', '/permintaan');
     }
 
     public static function headerTree(): array

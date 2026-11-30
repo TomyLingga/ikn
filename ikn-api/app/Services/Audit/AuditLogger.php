@@ -37,6 +37,23 @@ class AuditLogger
         }
     }
 
+    /**
+     * Berkas unggahan diganti ringkasan {name, size, mime}: objek UploadedFile tidak bisa disimpan sebagai JSON, dan
+     * sebelumnya membuat seluruh baris audit gagal ditulis ("Unable to encode attribute [after]").
+     */
+    public static function describeFiles(array $input): array
+    {
+        foreach ($input as $key => $value) {
+            if ($value instanceof \Symfony\Component\HttpFoundation\File\UploadedFile) {
+                $input[$key] = ['name' => $value->getClientOriginalName(), 'size' => $value->getSize(), 'mime' => $value->getClientMimeType()];
+            } elseif (is_array($value)) {
+                $input[$key] = self::describeFiles($value);
+            }
+        }
+
+        return $input;
+    }
+
     // Dipanggil middleware untuk setiap request tulis admin yang sukses.
     public function logRequest(Request $request, Response $response): void
     {
@@ -52,7 +69,7 @@ class AuditLogger
 
         $action = $request->method().' '.($route ? $route->uri() : $request->path());
 
-        $after = $request->except(self::HIDDEN);
+        $after = self::describeFiles($request->except(self::HIDDEN));
         $after['_path'] = $request->path();
         $after['_status'] = $response->getStatusCode();
 

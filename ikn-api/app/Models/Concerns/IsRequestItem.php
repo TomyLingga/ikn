@@ -25,6 +25,12 @@ trait IsRequestItem
         return (float) $this->quantity;
     }
 
+    /** Jumlah dari pemohon; null untuk sampel baru (jumlah sampel ditentukan IKN, ASUMSI A-112). */
+    public function requestedQuantity(): ?float
+    {
+        return $this->quantity === null ? null : (float) $this->quantity;
+    }
+
     public function toApi(): array
     {
         return [
@@ -32,7 +38,7 @@ trait IsRequestItem
             'productId' => $this->product_id,
             'productSlug' => $this->product_slug,
             'productName' => I18n::normalize($this->product_name),
-            'quantity' => $this->quantityValue(),
+            'quantity' => $this->requestedQuantity(),
             'unit' => $this->unit,
             'specNote' => $this->spec_note,
         ];

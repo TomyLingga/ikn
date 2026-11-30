@@ -2,30 +2,22 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Concerns\StatusChangeRules;
 use App\Models\QuoteRequest;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-// PUT /admin/quote-requests/{number}/status: status tujuan + catatan opsional (masuk riwayat dan email pemohon).
+// PUT (atau POST multipart) /admin/quote-requests/{number}/status: status tujuan + catatan opsional (masuk riwayat dan
+// email pemohon) + `attachments[]` opsional (ASUMSI A-112).
 class UpdateQuoteRequestStatusRequest extends FormRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
-    public function attributes(): array
-    {
-        $attributes = __('requests.attributes');
-
-        return is_array($attributes) ? $attributes : [];
-    }
+    use StatusChangeRules;
 
     public function rules(): array
     {
-        return [
+        return array_merge([
             'status' => ['required', 'string', Rule::in(QuoteRequest::STATUSES)],
             'note' => ['nullable', 'string', 'max:2000'],
-        ];
+        ], $this->attachmentRules());
     }
 }

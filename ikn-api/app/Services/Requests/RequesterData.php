@@ -96,10 +96,11 @@ class RequesterData
 
     /**
      * Baris produk: [{productId, quantity, specNote?}] → atribut item dengan snapshot nama/slug/satuan.
+     * $withQuantity false (sampel, ASUMSI A-112): quantity disimpan null, jumlah diisi tim IKN saat menyetujui.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function items(array $rows): array
+    public function items(array $rows, bool $withQuantity = true): array
     {
         $ids = array_map(fn ($row) => (int) $row['productId'], $rows);
         $products = Product::query()->whereIn('id', $ids)->where('is_published', true)->get()->keyBy('id');
@@ -114,7 +115,7 @@ class RequesterData
                 'product_id' => $product->id,
                 'product_slug' => $product->slug,
                 'product_name' => I18n::normalize($product->name),
-                'quantity' => round((float) $row['quantity'], 2),
+                'quantity' => $withQuantity ? round((float) $row['quantity'], 2) : null,
                 'unit' => $product->unit,
                 'spec_note' => ($note = trim((string) ($row['specNote'] ?? ''))) !== '' ? $note : null,
                 'sort_order' => $index,

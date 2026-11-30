@@ -23,6 +23,8 @@ class RequestEntryMigrationGuardsTest extends TestCase
         $this->seed(MediaSeeder::class);
         $this->seed(MenuSeeder::class);
         $this->seed(CmsPageSeeder::class);
+        // Keadaan sebelum kartu "Lacak permintaan" (2026_12_01_000140), yang diuji di RequestTrackingEntryTest.
+        (new \AddRequestTrackingCardToPartnershipPage())->down();
     }
 
     private function section(string $slug, string $key): PageSection

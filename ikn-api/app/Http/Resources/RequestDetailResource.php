@@ -39,7 +39,7 @@ class RequestDetailResource extends JsonResource
 
     public function toArray($request): array
     {
-        $this->resource->loadMissing(['items', 'histories']);
+        $this->resource->loadMissing(['items', 'histories.attachments']);
 
         $out = [
             'number' => $this->number,
@@ -58,7 +58,7 @@ class RequestDetailResource extends JsonResource
             'picEmail' => $this->pic_email,
             'remark' => $this->remark,
             'items' => $this->items->map(fn ($item) => $item->toApi())->values(),
-            'history' => $this->histories->map(fn ($row) => $row->toApi($this->forAdmin))->values(),
+            'history' => $this->histories->map(fn ($row) => $row->toApi($this->forAdmin, $this->viaToken))->values(),
             'createdAt' => optional($this->created_at)->toApiString(),
             'statusChangedAt' => optional($this->status_changed_at)->toApiString(),
         ];

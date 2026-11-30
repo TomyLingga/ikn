@@ -537,6 +537,7 @@ export const ROUTE_HELP: Record<string, Record<string, HelpText>> = {
   '/admin/quote-requests': {
     'Status baru': h('Status berikutnya untuk permintaan ini. Hanya status yang boleh dari status sekarang yang tampil. Pemohon menerima email setiap status berubah.', 'The next status for this request. Only statuses allowed from the current one are listed. The requester gets an email on every change.'),
     'Catatan untuk pemohon (opsional)': h('Ikut tercatat di riwayat dan dikirim ke email pemohon, mis. perkiraan waktu penawaran dikirim.', 'Recorded in the history and sent to the requester by email, e.g. when the quote will be sent.'),
+    'Lampiran': h('Berkas pendukung perubahan status ini, mis. lembar spesifikasi atau surat. PDF atau gambar, paling banyak 3 berkas, 10 MB per berkas. Pemohon membukanya di halaman permintaan; email hanya memuat nama berkas.', 'Supporting files for this status change, e.g. a spec sheet or letter. PDF or images, up to 3 files, 10 MB each. The requester opens them on the request page; the email only lists the file names.'),
     // Kartu "Penawaran harga" (ASUMSI A-106).
     'Mata uang penawaran': h('IDR untuk pemohon pasar lokal, USD untuk pemohon ekspor. Bila RFQ sudah terhubung ke akun customer (atau ada akun dengan email PIC), mata uang mengikuti pasar akun itu dan tidak bisa diubah.', 'IDR for local requesters, USD for export requesters. When the RFQ is linked to a customer account (or an account with the PIC email exists), the currency follows that account market and cannot be changed.'),
     'Produk': h('Produk yang ditawarkan. Semua baris dalam satu penawaran harus satu kategori produk, karena satu pesanan hanya untuk satu kategori. Produk harga "Penawaran" boleh dipilih.', 'Product offered. All lines in one offer must be in one product category, because one order covers one category. Products priced "On request" are allowed.'),
@@ -556,6 +557,10 @@ export const ROUTE_HELP: Record<string, Record<string, HelpText>> = {
     'Tanggal kirim sampel': h('Tanggal sampel diserahkan ke kurir. Bawaan hari ini.', 'The date the samples were handed to the courier. Defaults to today.'),
     'Alasan penolakan': h('Wajib saat menolak. Dikirim ke email pemohon dan tampil di halaman lacak, jadi tulis dengan sopan dan jelas.', 'Required when rejecting. Sent to the requester and shown on the tracking page, so keep it clear and polite.'),
     'Catatan untuk pemohon (opsional)': h('Ikut tercatat di riwayat dan dikirim ke email pemohon, mis. perkiraan tanggal kirim.', 'Recorded in the history and sent to the requester by email, e.g. the expected ship date.'),
+    // ASUMSI A-112: jumlah sampel ditentukan tim IKN, lampiran pada perubahan status.
+    'Jumlah disetujui': h('Jumlah sampel yang akan dikirim untuk produk ini. Wajib untuk setiap produk saat menyetujui. Pemohon tidak mengisi jumlah; angka ini tampil di email persetujuan dan halaman permintaan.', 'The sample quantity to send for this product. Required for every product when approving. Requesters do not enter a quantity; this number appears in the approval email and on the request page.'),
+    'Satuan': h('Satuan jumlah sampel, mis. kg, pcs, kantong. Bawaan satuan produk; ubah bila sampel dikirim dalam kemasan lain.', 'Unit of the sample quantity, e.g. kg, pcs, bag. Defaults to the product unit; change it when the sample ships in another pack.'),
+    'Lampiran': h('Dokumen untuk perubahan status ini, mis. Delivery Order, packing list, atau AWB saat sampel dikirim. PDF atau gambar, paling banyak 3 berkas, 10 MB per berkas. Pemohon membukanya di halaman permintaan; email hanya memuat nama berkas.', 'Documents for this status change, e.g. the Delivery Order, packing list or AWB when the samples ship. PDF or images, up to 3 files, 10 MB each. The requester opens them on the request page; the email only lists the file names.'),
   },
   '/admin/contact-messages': {
     'Status tindak lanjut': h('Baru = belum ditangani, Diproses = sedang ditangani, Selesai = sudah dijawab. Hanya untuk tim admin; pengirim tidak diberi tahu.', 'New = not handled yet, In progress = being handled, Done = answered. For the admin team only; the sender is not notified.'),
@@ -663,6 +668,7 @@ const EN_PAIRS: [string, string][] = [
   ['Factory code', 'Kode pabrik'], ['Factory order', 'Urutan pabrik'], ['Factory name', 'Nama pabrik'], ['Factory address', 'Alamat pabrik'],
   ['Factory map pin', 'Titik peta pabrik'], ['Pickup allowed (Loco)', 'Boleh diambil (Loco)'], ['Source factory', 'Pabrik asal'],
   ['New status', 'Status baru'], ['Shipping paid by', 'Penanggung ongkir'], ['Sample ship date', 'Tanggal kirim sampel'],
+  ['Approved quantity', 'Jumlah disetujui'], ['Attachments', 'Lampiran'],
   ['Rejection reason', 'Alasan penolakan'], ['Note to the requester (optional)', 'Catatan untuk pemohon (opsional)'],
   ['Follow-up status', 'Status tindak lanjut'], ['Follow-up note (internal)', 'Catatan tindak lanjut (internal)'],
   ['New password', 'Kata sandi baru'], ['Repeat new password', 'Ulangi kata sandi baru'],

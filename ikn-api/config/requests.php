@@ -17,6 +17,10 @@ return [
     'attachment_max_kb' => 10240,
     'attachment_mimes' => ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
 
+    // Lampiran saat admin mengubah status (Delivery Order, packing list, AWB; ASUMSI A-112): paling banyak N berkas.
+    // Tipe dan ukuran mengikuti lampiran order (ikn.commerce.attachment_mimes / attachment_max_kb, 10 MB per berkas).
+    'status_attachment_max_files' => 3,
+
     // Batas jumlah baris produk per permintaan.
     'max_items' => 20,
 

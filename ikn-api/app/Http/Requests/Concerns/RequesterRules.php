@@ -51,8 +51,14 @@ trait RequesterRules
         $this->merge($merge);
     }
 
-    protected function requesterRules(): array
+    /**
+     * @param  bool  $withQuantity  false = permintaan sampel: jumlah ditentukan tim IKN (ASUMSI A-112). Kunci `quantity`
+     *                              dari klien lama diterima tetapi diabaikan (tanpa aturan, jadi tidak ikut validated()).
+     */
+    protected function requesterRules(bool $withQuantity = true): array
     {
+        $quantity = $withQuantity ? ['items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999']] : [];
+
         return array_merge([
             'companyName' => ['required', 'string', 'max:160'],
             'businessType' => ['required', 'string', Rule::in(RequesterData::businessTypeCodes())],
@@ -63,9 +69,8 @@ trait RequesterRules
             'remark' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1', 'max:'.(int) config('requests.max_items', 20)],
             'items.*.productId' => ['required', 'integer'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'items.*.specNote' => ['nullable', 'string', 'max:1000'],
-        ], $this->addressRules('companyAddress', false));
+        ], $quantity, $this->addressRules('companyAddress', false));
     }
 
     /** Alamat: negara wajib; Indonesia = kode provinsi + kabupaten/kota; negara lain = teks provinsi/state + kota. */

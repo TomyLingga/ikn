@@ -66,7 +66,7 @@ abstract class RequestMailable extends Mailable implements ShouldQueue
     /** Jumlah tanpa nol desimal yang tidak perlu: 5 = "5", 2.5 = "2,5" (id) / "2.5" (en). */
     public static function quantity(float $value, string $locale): string
     {
-        $decimals = floor($value) == $value ? 0 : 2;
+        $decimals = floor($value) == $value ? 0 : (round($value, 1) == round($value, 2) ? 1 : 2);
 
         return $locale === 'en' ? number_format($value, $decimals, '.', ',') : number_format($value, $decimals, ',', '.');
     }

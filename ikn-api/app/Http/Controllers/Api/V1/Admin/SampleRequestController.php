@@ -22,13 +22,13 @@ class SampleRequestController extends ApiController
 
     public function show(SampleRequest $sampleRequest)
     {
-        return $this->data(RequestDetailResource::admin($sampleRequest->load(['items', 'histories', 'user'])));
+        return $this->data(RequestDetailResource::admin($sampleRequest->load(['items', 'histories.attachments', 'user'])));
     }
 
     public function updateStatus(UpdateSampleRequestStatusRequest $request, SampleRequest $sampleRequest, SampleRequestService $service)
     {
-        $updated = $service->changeStatus($sampleRequest, $request->validated(), $request->user());
+        $updated = $service->changeStatus($sampleRequest, $request->validated(), $request->user(), (array) $request->file('attachments', []));
 
-        return $this->data(RequestDetailResource::admin($updated->load(['items', 'histories', 'user'])));
+        return $this->data(RequestDetailResource::admin($updated->load(['items', 'histories.attachments', 'user'])));
     }
 }

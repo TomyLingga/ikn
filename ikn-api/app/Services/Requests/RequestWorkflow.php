@@ -27,15 +27,18 @@ class RequestWorkflow
      * @param  array  $meta  disimpan di riwayat (mis. {shippingPayer, courier, trackingNumber})
      * @param  \Closure|null  $allowedFor  pembatas tujuan yang dihitung dari baris TERKUNCI (mis. ubah status manual
      *                                    admin = QuoteRequest::manualTransitions()); null = hanya TRANSITIONS
+     * @param  \Closure|null  $within  dipanggil di dalam transaksi yang sama setelah riwayat ditulis, dengan
+     *                                 ($locked, $history): tulisan terkait (jumlah sampel disetujui, lampiran status)
+     *                                 ikut batal bila transisi gagal
      * @return T
      *
      * @throws ApiException 409 INVALID_TRANSITION
      */
-    public function transition($request, string $to, ?User $actor, ?string $note = null, array $attributes = [], array $meta = [], bool $notify = true, ?\Closure $allowedFor = null)
+    public function transition($request, string $to, ?User $actor, ?string $note = null, array $attributes = [], array $meta = [], bool $notify = true, ?\Closure $allowedFor = null, ?\Closure $within = null)
     {
         $class = get_class($request);
 
-        [$fresh, $history] = DB::transaction(function () use ($class, $request, $to, $actor, $note, $attributes, $meta, $allowedFor) {
+        [$fresh, $history] = DB::transaction(function () use ($class, $request, $to, $actor, $note, $attributes, $meta, $allowedFor, $within) {
             /** @var QuoteRequest|SampleRequest $locked */
             $locked = $class::whereKey($request->getKey())->lockForUpdate()->firstOrFail();
             $from = $locked->status;
@@ -53,6 +56,9 @@ class RequestWorkflow
 
             $locked->forceFill(array_merge($attributes, ['status' => $to, 'status_changed_at' => now()]))->save();
             $history = $this->record($locked, $from, $to, $actor, $note, $meta);
+            if ($within) {
+                $within($locked, $history);
+            }
 
             return [$locked, $history];
         });

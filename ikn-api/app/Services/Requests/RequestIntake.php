@@ -35,7 +35,8 @@ class RequestIntake
     public function create(string $class, array $data, array|\Closure $extra, ?User $customer, array $source = [])
     {
         $attributes = $this->requester->attributes($data);
-        $items = $this->requester->items((array) $data['items']);
+        // Sampel: pemohon tidak mengisi jumlah (ASUMSI A-112).
+        $items = $this->requester->items((array) $data['items'], $class !== SampleRequest::class);
         if ($extra instanceof \Closure) {
             $extra = (array) $extra();
         }

@@ -19,7 +19,7 @@ import {
   QUOTE_REQUEST_STATUSES,
   SAMPLE_REQUEST_STATUSES,
   SHIPPING_PAYER_LABELS,
-  formatQuantity,
+  itemQuantityText,
   requestStatusLabel,
   requestStatusTone,
   type RequestKind,
@@ -114,7 +114,7 @@ export default function AdminRequests({ kind }: { kind: RequestKind }) {
         <div style={{ maxWidth: 320, whiteSpace: 'normal' }}>
           {r.items.slice(0, 2).map((item, i) => (
             <div key={i}>
-              {tr(item.productName, lang)} <span style={{ color: 'var(--ink-soft)' }}>({formatQuantity(item.quantity, lang)} {item.unit})</span>
+              {tr(item.productName, lang)} <span style={{ color: 'var(--ink-soft)' }}>({itemQuantityText(kind, item, lang)})</span>
             </div>
           ))}
           {r.itemCount > 2 && <small style={{ color: 'var(--ink-soft)' }}>+{r.itemCount - 2} {t('produk lain', 'more')}</small>}

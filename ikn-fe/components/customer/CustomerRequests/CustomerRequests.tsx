@@ -12,7 +12,7 @@ import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage } from '@/lib/api';
 import { tr } from '@/lib/cms';
 import { formatDate } from '@/lib/format';
-import { REQUEST_KIND_LABELS, formatQuantity, requestFormHref, requestStatusLabel, requestStatusTone, type RequestKind, type RequestSummary } from '@/lib/requests';
+import { REQUEST_KIND_LABELS, itemQuantityText, requestFormHref, requestStatusLabel, requestStatusTone, type RequestKind, type RequestSummary } from '@/lib/requests';
 
 type Filter = 'all' | RequestKind;
 
@@ -84,7 +84,7 @@ export default function CustomerRequests() {
                 <div className="req-row-sub">
                   {row.items
                     .slice(0, 3)
-                    .map((item) => `${tr(item.productName, lang)} (${formatQuantity(item.quantity, lang)} ${item.unit || ''})`.trim())
+                    .map((item) => `${tr(item.productName, lang)} (${itemQuantityText(row.kind, item, lang)})`)
                     .join(', ')}
                   {row.itemCount > 3 ? ` +${row.itemCount - 3}` : ''}
                 </div>

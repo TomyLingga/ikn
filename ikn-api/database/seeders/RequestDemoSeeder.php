@@ -22,6 +22,10 @@ use Illuminate\Support\Str;
  * Permintaan penawaran (RFQ) dan sampel demo di berbagai status (ASUMSI A-100, A-101). Idempoten: dilewati bila
  * sudah ada permintaan. Baris dibuat langsung (tanpa validasi wilayah agar jalan tanpa RegionSeeder), perubahan
  * status lewat RequestWorkflow/SampleRequestService agar riwayat sama dengan pemakaian nyata. Email tidak dikirim.
+ *
+ * Sampel (ASUMSI A-112): pemohon tidak mengisi jumlah; sampel yang disetujui/dikirim/diterima punya jumlah disetujui
+ * dari tim IKN. DB yang sudah berisi demo versi lama dirapikan sekali oleh backfillSampleQuantities() (hanya baris
+ * buatan seeder, source.userAgent = seeder).
  */
 class RequestDemoSeeder extends Seeder
 {
@@ -30,6 +34,8 @@ class RequestDemoSeeder extends Seeder
     public function run(RequestNumberGenerator $numbers, RequestWorkflow $workflow, SampleRequestService $samples): void
     {
         if (QuoteRequest::exists() || SampleRequest::exists()) {
+            $this->backfillSampleQuantities();
+
             return;
         }
 
@@ -106,7 +112,7 @@ class RequestDemoSeeder extends Seeder
                     'pic_name' => $siti->name, 'pic_phone' => '+6281332211000', 'pic_email' => $siti->email,
                     'shipping_same_as_company' => true, 'shipping_address' => $surabaya,
                 ], [[$products->get('resiprene-35'), 1, null], [$products->get('packing-pintu-rebusan'), 2, null]]));
-                $this->at($now->copy()->subDays(2)->setTime(10, 0), fn () => $samples->changeStatus($approved, ['status' => SampleRequest::STATUS_APPROVED, 'shippingPayer' => SampleRequest::PAYER_IKN, 'note' => 'Sampel kami siapkan minggu ini.'], $this->admin));
+                $this->at($now->copy()->subDays(2)->setTime(10, 0), fn () => $samples->changeStatus($approved, ['status' => SampleRequest::STATUS_APPROVED, 'shippingPayer' => SampleRequest::PAYER_IKN, 'note' => 'Sampel kami siapkan minggu ini.', 'items' => $this->approvals($approved, [1, 2])], $this->admin));
             }
 
             // Dikirim, ongkir ditanggung pemohon (customer ekspor, 12 hari lalu).
@@ -115,7 +121,7 @@ class RequestDemoSeeder extends Seeder
                 'pic_name' => $ahmad?->name ?? 'Ahmad Faizal', 'pic_phone' => '+60123456789', 'pic_email' => $ahmad?->email ?? 'buyer@rubbertrade.example',
                 'shipping_same_as_company' => true, 'shipping_address' => $shahAlam,
             ], [[$products->get('resiprene-35'), 5, null]]));
-            $this->at($now->copy()->subDays(11)->setTime(9, 0), fn () => $samples->changeStatus($export, ['status' => SampleRequest::STATUS_APPROVED, 'shippingPayer' => SampleRequest::PAYER_CUSTOMER, 'note' => 'Ongkir kurir internasional ditagih terpisah.'], $this->admin));
+            $this->at($now->copy()->subDays(11)->setTime(9, 0), fn () => $samples->changeStatus($export, ['status' => SampleRequest::STATUS_APPROVED, 'shippingPayer' => SampleRequest::PAYER_CUSTOMER, 'note' => 'Ongkir kurir internasional ditagih terpisah.', 'items' => $this->approvals($export, [5])], $this->admin));
             $this->at($now->copy()->subDays(9)->setTime(15, 0), fn () => $samples->changeStatus($export, ['status' => SampleRequest::STATUS_SHIPPED, 'courier' => 'DHL Express', 'trackingNumber' => '1234567890'], $this->admin));
 
             // Sudah diterima (customer Budi, 25 hari lalu).
@@ -124,7 +130,7 @@ class RequestDemoSeeder extends Seeder
                 'pic_name' => $budi?->name ?? 'Budi Santoso', 'pic_phone' => '+6281234567890', 'pic_email' => $budi?->email ?? 'buyer@coatingsolutions.co.id',
                 'shipping_same_as_company' => true, 'shipping_address' => $jakarta,
             ], [[$products->get('sepatu-boots'), 2, 'Ukuran 41 dan 42']]));
-            $this->at($now->copy()->subDays(24)->setTime(9, 0), fn () => $samples->changeStatus($delivered, ['status' => SampleRequest::STATUS_APPROVED, 'shippingPayer' => SampleRequest::PAYER_IKN], $this->admin));
+            $this->at($now->copy()->subDays(24)->setTime(9, 0), fn () => $samples->changeStatus($delivered, ['status' => SampleRequest::STATUS_APPROVED, 'shippingPayer' => SampleRequest::PAYER_IKN, 'items' => $this->approvals($delivered, [2])], $this->admin));
             $this->at($now->copy()->subDays(23)->setTime(14, 0), fn () => $samples->changeStatus($delivered, ['status' => SampleRequest::STATUS_SHIPPED, 'courier' => 'JNE', 'trackingNumber' => 'JNE0123456789'], $this->admin));
             $this->at($now->copy()->subDays(21)->setTime(11, 0), fn () => $samples->changeStatus($delivered, ['status' => SampleRequest::STATUS_DELIVERED], $this->admin));
 
@@ -165,7 +171,8 @@ class RequestDemoSeeder extends Seeder
                     'product_id' => $product->id,
                     'product_slug' => $product->slug,
                     'product_name' => I18n::normalize($product->name),
-                    'quantity' => $quantity,
+                    // Sampel: jumlah dari pemohon tidak ada lagi; angka di tuple dipakai sebagai jumlah disetujui (approvals()).
+                    'quantity' => $class === SampleRequest::class ? null : $quantity,
                     'unit' => $product->unit,
                     'spec_note' => $note,
                     'sort_order' => $index,
@@ -176,6 +183,48 @@ class RequestDemoSeeder extends Seeder
 
             return $model;
         });
+    }
+
+    /** Isian `items` persetujuan sampel: jumlah per baris sesuai urutan baris, satuan = satuan produk. */
+    private function approvals(SampleRequest $sample, array $quantities): array
+    {
+        return $sample->items()->get()->values()->map(fn ($item, $index) => [
+            'id' => $item->id,
+            'approvedQuantity' => $quantities[$index] ?? 1,
+        ])->all();
+    }
+
+    /**
+     * Demo versi lama (sebelum A-112): sampel buatan seeder yang sudah disetujui mendapat jumlah disetujui dari kolom
+     * lama, lalu kolom jumlah dari pemohon dikosongkan; sampel yang belum/tidak disetujui hanya dikosongkan.
+     * Idempoten: baris yang sudah rapi tidak berubah.
+     */
+    private function backfillSampleQuantities(): void
+    {
+        $samples = SampleRequest::query()->whereRaw("source->>'userAgent' = 'seeder'")->with(['items', 'histories'])->get();
+
+        foreach ($samples as $sample) {
+            $approved = in_array($sample->status, [SampleRequest::STATUS_APPROVED, SampleRequest::STATUS_SHIPPED, SampleRequest::STATUS_DELIVERED], true);
+            $rows = [];
+
+            foreach ($sample->items as $item) {
+                if ($approved && $item->approved_quantity === null) {
+                    $item->forceFill(['approved_quantity' => $item->quantity ?? 1, 'approved_unit' => $item->unit]);
+                }
+                if ($item->quantity !== null) {
+                    $item->quantity = null;
+                }
+                if ($item->isDirty()) {
+                    $item->save();
+                }
+                $rows[] = ['itemId' => $item->id, 'productName' => I18n::normalize($item->product_name), 'quantity' => $item->approvedQuantity(), 'unit' => $item->approved_unit];
+            }
+
+            $history = $approved ? $sample->histories->firstWhere('to_status', SampleRequest::STATUS_APPROVED) : null;
+            if ($history && empty($history->meta['approvedItems'])) {
+                $history->forceFill(['meta' => array_merge((array) $history->meta, ['approvedItems' => $rows])])->save();
+            }
+        }
     }
 
     private function regionNames(array $address): array

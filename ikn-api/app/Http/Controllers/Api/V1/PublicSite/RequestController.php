@@ -11,6 +11,7 @@ use App\Http\Resources\RequestDetailResource;
 use App\Models\QuoteRequest;
 use App\Models\User;
 use App\Services\Requests\QuoteRequestService;
+use App\Services\Requests\RequestStatusAttachments;
 use App\Services\Requests\RequestTracker;
 use App\Services\Requests\SampleRequestService;
 use App\Support\PrivateFileResponse;
@@ -78,6 +79,21 @@ class RequestController extends ApiController
         }
 
         return PrivateFileResponse::inline($media);
+    }
+
+    /**
+     * GET /requests/track/{token}/files/{media}: lampiran perubahan status (mis. Delivery Order, ASUMSI A-112) untuk
+     * pemohon tanpa login. Media yang bukan milik permintaan bertoken ini = 404.
+     */
+    public function statusFile(string $token, int $media, RequestTracker $tracker, RequestStatusAttachments $attachments)
+    {
+        $found = $tracker->byToken($token);
+        $file = $attachments->forRequest($found, $media);
+        if (! $file) {
+            throw ApiException::notFound();
+        }
+
+        return PrivateFileResponse::inline($file);
     }
 
     private function receipt($created): array

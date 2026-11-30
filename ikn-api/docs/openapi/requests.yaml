@@ -51,7 +51,9 @@ paths:
       summary: Kirim permintaan sampel (tamu atau customer login; maks. 10 per jam per IP)
       description: |
         Blok pemohon sama dengan RFQ + `shippingAddress` (kode pos dan titik peta wajib). `shippingSameAsCompany` = true
-        menyalin alamat perusahaan (kode pos dan titik peta alamat perusahaan jadi wajib).
+        menyalin alamat perusahaan (kode pos dan titik peta alamat perusahaan jadi wajib). Item sampel = produk + catatan
+        tanpa jumlah (ASUMSI A-112): jumlah ditentukan tim IKN saat menyetujui; `quantity` dari klien lama diterima lalu
+        diabaikan.
       requestBody:
         required: true
         content:
@@ -90,6 +92,17 @@ paths:
         - { name: token, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: 'Berkas (PDF/gambar), header X-Content-Type-Options nosniff dan Content-Disposition inline dengan filename ASCII aman + filename* UTF-8 (sama dengan /files/{media} dan /chat/guest/files/{media})' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /requests/track/{token}/files/{media}:
+    get:
+      tags: [requests]
+      summary: Unduh lampiran perubahan status (mis. Delivery Order) untuk pemohon tanpa login (inline, ASUMSI A-112)
+      description: Hanya media yang dilampirkan pada riwayat permintaan bertoken ini; selain itu atau token salah = 404. Header sama dengan /files/{media}.
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9]{16,64}$' } }
+        - { name: media, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: 'Berkas (PDF/gambar), X-Content-Type-Options nosniff, Content-Disposition inline' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------------------------------------------------------- portal customer
@@ -164,6 +177,28 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/RequestDetail' } } } } } }
         '409': { description: 'INVALID_TRANSITION (meta from, to, allowed). Daftar manual dihitung dari baris RFQ terkunci, jadi perubahan oleh admin lain atau penawaran yang baru terkirim ikut diperhitungkan.', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [admin-requests]
+      security: [{ cookieAuth: [] }]
+      summary: Ubah status RFQ dengan lampiran (multipart; ASUMSI A-112)
+      description: Sama dengan PUT, ditambah lampiran yang ditautkan ke baris riwayat transisi ini. Transisi gagal = berkas dihapus lagi.
+      parameters:
+        - { name: number, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload]
+              properties:
+                payload: { type: string, description: 'JSON yang sama dengan body PUT' }
+                'attachments[]': { type: array, maxItems: 3, items: { type: string, format: binary }, description: 'PDF/JPG/PNG/WebP (deteksi isi), maks. 3 berkas, ≤ 10 MB per berkas (ikn.commerce.attachment_max_kb). Salah tipe/ukuran/jumlah = 422 attachments.N / attachments.' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/RequestDetail' } } } } } }
+        '409': { description: INVALID_TRANSITION, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '413': { description: FILE_TOO_LARGE (batas PHP/server) }
         '422': { $ref: '#/components/responses/ValidationError' }
   # ---------------------------------------------------------------- penawaran harga RFQ (ASUMSI A-106)
   /admin/quote-requests/{number}/offers:
@@ -308,7 +343,7 @@ paths:
       tags: [admin-requests]
       security: [{ cookieAuth: [] }]
       summary: Ubah status sampel (new → approved|rejected|cancelled; approved → shipped|cancelled; shipped → delivered)
-      description: approved wajib shippingPayer (ikn|customer); rejected wajib note (alasan); shipped wajib courier + trackingNumber.
+      description: 'approved wajib shippingPayer (ikn|customer) dan items (jumlah disetujui untuk SETIAP baris sampel, ASUMSI A-112; kurang/id asing/jumlah ≤ 0 = 422 items, items.N.id, items.N.approvedQuantity); rejected wajib note (alasan); shipped wajib courier + trackingNumber. Lampiran lewat POST multipart.'
       parameters:
         - { name: number, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -322,6 +357,17 @@ paths:
                 status: { type: string, enum: [new, approved, rejected, shipped, delivered, cancelled] }
                 note: { type: string, nullable: true, maxLength: 2000 }
                 shippingPayer: { type: string, enum: [ikn, customer], nullable: true }
+                items:
+                  type: array
+                  nullable: true
+                  description: wajib saat approved, satu entri per baris sampel
+                  items:
+                    type: object
+                    required: [id, approvedQuantity]
+                    properties:
+                      id: { type: integer, description: 'id baris sampel (items[].id di RequestDetail)' }
+                      approvedQuantity: { type: number, minimum: 0.01, maximum: 999999999 }
+                      approvedUnit: { type: string, nullable: true, maxLength: 20, description: kosong = satuan produk }
                 courier: { type: string, nullable: true, maxLength: 80 }
                 trackingNumber: { type: string, nullable: true, maxLength: 80 }
                 shippedAt: { type: string, format: date, nullable: true }
@@ -329,6 +375,28 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/RequestDetail' } } } } } }
         '409': { description: INVALID_TRANSITION, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [admin-requests]
+      security: [{ cookieAuth: [] }]
+      summary: Ubah status sampel dengan lampiran, mis. Delivery Order / packing list / AWB (multipart; ASUMSI A-112)
+      description: Sama dengan PUT, ditambah lampiran yang ditautkan ke baris riwayat transisi ini. Transisi gagal = berkas dihapus lagi.
+      parameters:
+        - { name: number, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload]
+              properties:
+                payload: { type: string, description: 'JSON yang sama dengan body PUT' }
+                'attachments[]': { type: array, maxItems: 3, items: { type: string, format: binary }, description: 'PDF/JPG/PNG/WebP (deteksi isi), maks. 3 berkas, ≤ 10 MB per berkas (ikn.commerce.attachment_max_kb). Salah tipe/ukuran/jumlah = 422 attachments.N / attachments.' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/RequestDetail' } } } } } }
+        '409': { description: INVALID_TRANSITION, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '413': { description: FILE_TOO_LARGE (batas PHP/server) }
         '422': { $ref: '#/components/responses/ValidationError' }
   /admin/contact-messages/{contactMessage}:
     get:
@@ -403,11 +471,21 @@ components:
           properties:
             items: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/RequestItemInput' } }
             productSlug: { type: string, nullable: true, description: produk asal (disimpan di source) }
+    SampleItemInput:
+      type: object
+      required: [productId]
+      description: Baris sampel tanpa jumlah (ASUMSI A-112); `quantity` dari klien lama diabaikan.
+      properties:
+        productId: { type: integer, description: produk terbit }
+        specNote: { type: string, nullable: true, maxLength: 1000 }
     SampleRequestInput:
       allOf:
-        - { $ref: '#/components/schemas/QuoteRequestInput' }
+        - { $ref: '#/components/schemas/RequesterInput' }
         - type: object
+          required: [items]
           properties:
+            items: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/SampleItemInput' } }
+            productSlug: { type: string, nullable: true, description: produk asal (disimpan di source) }
             shippingSameAsCompany: { type: boolean }
             shippingAddress: { $ref: '#/components/schemas/RequestAddress' }
     RequestReceipt:
@@ -430,7 +508,7 @@ components:
         countryCode: { type: string, nullable: true }
         city: { type: string, nullable: true }
         itemCount: { type: integer }
-        items: { type: array, items: { type: object, properties: { productName: { $ref: '#/components/schemas/I18n' }, quantity: { type: number }, unit: { type: string, nullable: true } } } }
+        items: { type: array, items: { type: object, properties: { productName: { $ref: '#/components/schemas/I18n' }, quantity: { type: number, nullable: true, description: 'sampel: null kecuali data lama' }, unit: { type: string, nullable: true }, approvedQuantity: { type: number, nullable: true, description: hanya sampel }, approvedUnit: { type: string, nullable: true, description: hanya sampel } } } }
         isGuest: { type: boolean }
         createdAt: { type: string }
         statusChangedAt: { type: string, nullable: true }
@@ -444,7 +522,11 @@ components:
         note: { type: string, nullable: true }
         actorType: { type: string, enum: [admin, customer, guest, system] }
         actorName: { type: string, nullable: true, description: nama admin hanya di mode admin }
-        meta: { type: object, nullable: true }
+        meta: { type: object, nullable: true, description: 'mis. shippingPayer, courier, trackingNumber; persetujuan sampel = approvedItems[{itemId, productName, quantity, unit}]' }
+        attachments:
+          type: array
+          description: 'Lampiran perubahan status (ASUMSI A-112). url = /api/v1/requests/track/{token}/files/{media} bila detail dibuka lewat token atau nomor + email, selain itu /api/v1/files/{media}'
+          items: { type: object, properties: { id: { type: integer }, url: { type: string }, mime: { type: string }, size: { type: integer }, originalName: { type: string } } }
         createdAt: { type: string }
     RequestDetail:
       type: object
@@ -461,7 +543,7 @@ components:
         picPhone: { type: string }
         picEmail: { type: string }
         remark: { type: string, nullable: true }
-        items: { type: array, items: { type: object, properties: { id: { type: integer }, productId: { type: integer, nullable: true }, productSlug: { type: string, nullable: true }, productName: { $ref: '#/components/schemas/I18n' }, quantity: { type: number }, unit: { type: string, nullable: true }, specNote: { type: string, nullable: true } } } }
+        items: { type: array, items: { type: object, properties: { id: { type: integer }, productId: { type: integer, nullable: true }, productSlug: { type: string, nullable: true }, productName: { $ref: '#/components/schemas/I18n' }, quantity: { type: number, nullable: true, description: 'jumlah dari pemohon; sampel null kecuali data lama' }, unit: { type: string, nullable: true }, specNote: { type: string, nullable: true }, approvedQuantity: { type: number, nullable: true, description: 'hanya sampel: jumlah disetujui tim IKN (ASUMSI A-112)' }, approvedUnit: { type: string, nullable: true, description: hanya sampel } } } }
         history: { type: array, items: { $ref: '#/components/schemas/RequestHistoryEntry' } }
         createdAt: { type: string }
         statusChangedAt: { type: string, nullable: true }

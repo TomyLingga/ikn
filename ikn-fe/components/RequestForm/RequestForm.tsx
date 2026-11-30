@@ -153,7 +153,10 @@ export default function RequestForm({ kind, productSlug, portal = false }: Reque
       picPhone: requester.picPhone,
       picEmail: requester.picEmail.trim(),
       remark: requester.remark.trim() || null,
-      items: items.map((item) => ({ productId: item.productId, quantity: item.quantity, specNote: item.specNote.trim() || null })),
+      // Sampel: tanpa jumlah, tim IKN menentukannya saat menyetujui (ASUMSI A-112).
+      items: items.map((item) =>
+        kind === 'rfq' ? { productId: item.productId, quantity: item.quantity, specNote: item.specNote.trim() || null } : { productId: item.productId, specNote: item.specNote.trim() || null },
+      ),
       productSlug: productSlug || null,
     };
     if (kind === 'sample') {
@@ -227,7 +230,13 @@ export default function RequestForm({ kind, productSlug, portal = false }: Reque
     <form className="form req-form" onSubmit={handleSubmit} noValidate={false}>
       <fieldset className="req-fieldset">
         <legend className="req-legend">{kind === 'rfq' ? t('Produk yang diminta', 'Requested products') : t('Sampel yang diminta', 'Requested samples')}</legend>
+        {kind === 'sample' && (
+          <p className="req-hint">
+            {t('Pilih produk yang ingin dicoba. Jumlah sampel ditentukan tim kami saat meninjau permintaan Anda.', 'Choose the products you want to try. Our team sets the sample quantity when reviewing your request.')}
+          </p>
+        )}
         <RequestItemsEditor
+          withQuantity={kind === 'rfq'}
           items={items}
           onChange={setItems}
           products={products}

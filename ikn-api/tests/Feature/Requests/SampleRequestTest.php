@@ -120,7 +120,7 @@ class SampleRequestTest extends TestCase
         $admin = $this->adminWith(['orders']);
         $url = '/api/v1/admin/sample-requests/'.$sample->number.'/status';
 
-        $this->actingAs($admin)->putJson($url, ['status' => 'approved'])->assertStatus(422)->assertJsonValidationErrors(['shippingPayer']);
+        $this->actingAs($admin)->putJson($url, ['status' => 'approved'])->assertStatus(422)->assertJsonValidationErrors(['shippingPayer', 'items']);
         $this->actingAs($admin)->putJson($url, ['status' => 'rejected'])->assertStatus(422)->assertJsonValidationErrors(['note']);
         $this->actingAs($admin)->putJson($url, ['status' => 'shipped'])->assertStatus(422)->assertJsonValidationErrors(['courier', 'trackingNumber']);
 
@@ -128,7 +128,8 @@ class SampleRequestTest extends TestCase
         $this->actingAs($admin)->putJson($url, ['status' => 'shipped', 'courier' => 'JNE', 'trackingNumber' => 'X1'])
             ->assertStatus(409)->assertJsonPath('code', 'INVALID_TRANSITION');
 
-        $this->actingAs($admin)->putJson($url, ['status' => 'approved', 'shippingPayer' => 'customer', 'note' => 'Ongkir dibayar pemohon'])
+        $items = [['id' => $sample->items()->value('id'), 'approvedQuantity' => 2]];
+        $this->actingAs($admin)->putJson($url, ['status' => 'approved', 'shippingPayer' => 'customer', 'note' => 'Ongkir dibayar pemohon', 'items' => $items])
             ->assertOk()->assertJsonPath('data.shippingPayer', 'customer')->assertJsonPath('data.decisionNote', 'Ongkir dibayar pemohon');
         Mail::assertQueued(RequestStatusChanged::class, fn ($mail) => $mail->hasTo('ahmad@rubbertrade.example') && $mail->history->to_status === 'approved');
 
@@ -171,7 +172,7 @@ class SampleRequestTest extends TestCase
         $this->actingAs($customer)->postJson('/api/v1/sample-requests', $this->payload())->assertCreated();
         $sample = SampleRequest::firstOrFail();
 
-        $this->actingAs($this->adminWith(['orders']))->putJson('/api/v1/admin/sample-requests/'.$sample->number.'/status', ['status' => 'approved', 'shippingPayer' => 'ikn'])
+        $this->actingAs($this->adminWith(['orders']))->putJson('/api/v1/admin/sample-requests/'.$sample->number.'/status', ['status' => 'approved', 'shippingPayer' => 'ikn', 'items' => [['id' => $sample->items()->value('id'), 'approvedQuantity' => 1]]])
             ->assertOk();
         $note = UserNotification::where('user_id', $customer->id)->where('type', 'request.status_changed')->firstOrFail();
         $this->assertSame('/dashboard/permintaan/'.$sample->number, $note->url);

@@ -24,7 +24,7 @@ class QuoteRequestController extends ApiController
 
     public function show(QuoteRequest $quoteRequest)
     {
-        return $this->data(RequestDetailResource::admin($quoteRequest->load(['items', 'histories', 'attachment', 'user'])));
+        return $this->data(RequestDetailResource::admin($quoteRequest->load(['items', 'histories.attachments', 'attachment', 'user'])));
     }
 
     public function updateStatus(UpdateQuoteRequestStatusRequest $request, QuoteRequest $quoteRequest, QuoteRequestService $service, RfqOfferService $offers)
@@ -32,11 +32,11 @@ class QuoteRequestController extends ApiController
         $to = (string) $request->input('status');
         // Status penawaran (quoted/accepted/ordered) hanya lewat RfqOfferService (ASUMSI A-106); daftar manual dicek
         // pada baris terkunci di dalam transaksi workflow, bukan pada model route yang bisa sudah basi.
-        $updated = $service->manualTransition($quoteRequest, $to, $request->user(), $request->input('note'));
+        $updated = $service->manualTransition($quoteRequest, $to, $request->user(), $request->input('note'), (array) $request->file('attachments', []));
         if (in_array($to, [QuoteRequest::STATUS_CLOSED, QuoteRequest::STATUS_CANCELLED], true)) {
             $offers->closeOpenOffers($updated, $request->user());
         }
 
-        return $this->data(RequestDetailResource::admin($updated->load(['items', 'histories', 'attachment', 'user'])));
+        return $this->data(RequestDetailResource::admin($updated->load(['items', 'histories.attachments', 'attachment', 'user'])));
     }
 }

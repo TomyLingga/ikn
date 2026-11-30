@@ -21,6 +21,8 @@ Route::post('sample-requests', [RequestController::class, 'storeSample'])->middl
 Route::post('requests/track', [RequestController::class, 'track'])->middleware('throttle:20,1');
 Route::get('requests/track/{token}', [RequestController::class, 'trackToken'])->where('token', '[A-Za-z0-9]{16,64}')->middleware('throttle:60,1');
 Route::get('requests/track/{token}/attachment', [RequestController::class, 'attachment'])->where('token', '[A-Za-z0-9]{16,64}')->middleware('throttle:60,1');
+// Lampiran perubahan status (Delivery Order dsb., ASUMSI A-112) untuk pemohon pemegang token.
+Route::get('requests/track/{token}/files/{media}', [RequestController::class, 'statusFile'])->where(['token' => '[A-Za-z0-9]{16,64}', 'media' => '[0-9]+'])->middleware('throttle:60,1');
 
 // ---- Portal customer: "Permintaan saya" (pending boleh, sama seperti alamat/profil) ----
 Route::prefix('customer')->middleware(['auth:sanctum', 'role:customer'])->group(function () {
@@ -42,7 +44,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin,super_admin', 'a
     Route::middleware('module:orders')->group(function () {
         Route::get('quote-requests', [Admin\QuoteRequestController::class, 'index']);
         Route::get('quote-requests/{quoteRequest}', [Admin\QuoteRequestController::class, 'show']);
-        Route::put('quote-requests/{quoteRequest}/status', [Admin\QuoteRequestController::class, 'updateStatus']);
+        // PUT = JSON; POST = multipart (payload JSON + attachments[]) karena PHP tidak membaca berkas pada PUT (ASUMSI A-112).
+        Route::match(['put', 'post'], 'quote-requests/{quoteRequest}/status', [Admin\QuoteRequestController::class, 'updateStatus']);
         // Penawaran harga dari RFQ (ASUMSI A-106).
         Route::post('quote-requests/{quoteRequest}/offers', [Admin\RfqOfferController::class, 'store']);
         Route::put('quote-requests/{quoteRequest}/offers/{offer}/extend', [Admin\RfqOfferController::class, 'extend'])->where('offer', '[0-9]+');
@@ -50,7 +53,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin,super_admin', 'a
 
         Route::get('sample-requests', [Admin\SampleRequestController::class, 'index']);
         Route::get('sample-requests/{sampleRequest}', [Admin\SampleRequestController::class, 'show']);
-        Route::put('sample-requests/{sampleRequest}/status', [Admin\SampleRequestController::class, 'updateStatus']);
+        Route::match(['put', 'post'], 'sample-requests/{sampleRequest}/status', [Admin\SampleRequestController::class, 'updateStatus']);
     });
 
     // Pesan kontak: detail (tautan ?open= dari lonceng/email) dan status tindak lanjut. Daftar + tandai dibaca di routes/api.php.
