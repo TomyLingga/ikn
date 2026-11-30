@@ -7,6 +7,9 @@ info:
     envelope error `{ message, code, errors?, meta? }`. Field translatable berbentuk `{ id, en }`.
     Auth admin memakai Sanctum cookie SPA: `GET /sanctum/csrf-cookie` lalu `POST /api/v1/auth/admin/login`
     dengan `credentials: include` dan header `X-XSRF-TOKEN`. Ringkasan manusia: plan/02-api-contract.md.
+    Customer dengan `mustChangePassword = true` (ASUMSI A-108) mendapat 403 `PASSWORD_CHANGE_REQUIRED` di semua rute
+    ber-auth kecuali `GET /auth/me`, `POST /auth/logout`, `PUT /customer/password/required-change`, `PUT /customer/profile/password`
+    (`App\Http\Middleware\Authenticate::PASSWORD_CHANGE_ALLOWED`).
 servers:
   - url: http://localhost:8000/api/v1
     description: Dev lokal
@@ -111,6 +114,7 @@ paths:
                       proofKb: { type: integer }
                       attachmentKb: { type: integer }
                       wbsKb: { type: integer }
+                      chatKb: { type: integer, description: 'lampiran live chat = setting chat.attachment_max_kb (ASUMSI A-104), dibatasi batas PHP' }
                       serverKb: { type: integer, description: 'batas PHP server (0 = tidak terbatas)' }
 
   # ---------------------------------------------------------------- konten publik
@@ -282,12 +286,13 @@ paths:
       tags: [files]
       security: [{ cookieAuth: [] }]
       summary: Unduh berkas privat (MediaPolicy - admin aktif, atau customer pemilik order untuk bukti bayarnya)
+      x-note: 'Lampiran chat (ASUMSI A-104): admin perlu modul chat, customer hanya lampiran di percakapannya; lampiran pesan yang ditarik hanya untuk pihak pengirim (lainnya 403). Tamu memakai GET /chat/guest/files/{media}?token='
       description: >-
         Bisa dibuka langsung di tab browser oleh pengguna yang sudah login: middleware `session.downloads`
         menyalakan sesi walau permintaan tidak membawa Origin/Referer FE (tautan rel=noreferrer, alamat ditempel, muat ulang).
       parameters: [{ name: media, in: path, required: true, schema: { type: integer } }]
       responses:
-        '200': { description: Isi berkas }
+        '200': { description: 'Isi berkas inline lewat App\Support\PrivateFileResponse: header X-Content-Type-Options nosniff, Cache-Control private max-age=0, Content-Disposition inline dengan filename ASCII aman + filename* UTF-8 (nama dibersihkan dari karakter kontrol, / dan \)' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -877,10 +882,11 @@ paths:
       parameters:
         - { name: unread, in: query, schema: { type: boolean } }
         - { name: type, in: query, schema: { type: string, enum: [contact, quote] } }
+        - { name: status, in: query, description: 'Status tindak lanjut (ASUMSI A-100); nilai lain diabaikan', schema: { type: string, enum: [new, in_progress, done] } }
         - { name: page, in: query, schema: { type: integer } }
         - { name: perPage, in: query, schema: { type: integer, default: 20 } }
       responses:
-        '200': { description: '{ data: ContactMessage[], meta }' }
+        '200': { description: '{ data: ContactMessage[], meta { page, perPage, total, lastPage, counts { new, in_progress, done } } }; counts sepanjang waktu, tidak ikut filter' }
   /admin/contact-messages/{contactMessage}/read:
     put:
       tags: [admin-messages]
@@ -1136,6 +1142,7 @@ components:
         modules: { type: array, items: { type: string }, description: admin saja }
         approvedAt: { type: string, nullable: true, description: customer saja }
         rejectionReason: { type: string, nullable: true, description: customer saja }
+        mustChangePassword: { type: boolean, description: 'customer saja; true = wajib PUT /customer/password/required-change dulu, API ber-auth lain 403 PASSWORD_CHANGE_REQUIRED (ASUMSI A-108)' }
         market: { type: string, enum: [local, export], description: 'customer saja; pasar yang dikunci admin (ASUMSI A-86)' }
         currency: { type: string, enum: [IDR, USD], description: 'customer saja; mata uang harga/order: export = USD' }
         profile: { $ref: '#/components/schemas/UserProfile', description: customer saja }
@@ -1251,6 +1258,11 @@ components:
             custom_satellite_url: { type: string, maxLength: 500, description: 'Templat tile citra satelit, aturan sama. Kosong = citra bawaan + label Esri.' }
             custom_attribution: { type: string, maxLength: 300, description: 'Teks polos; di-escape server sebelum dikirim sebagai atribusi.' }
             custom_max_zoom: { type: integer, minimum: 1, maximum: 22, default: 19 }
+        chat:
+          type: object
+          description: 'Live chat (ASUMSI A-104), privat; batas efektifnya diumumkan publik lewat GET /upload-limits (chatKb).'
+          properties:
+            attachment_max_kb: { type: integer, minimum: 100, maximum: 20480, default: 5120, description: 'batas ukuran satu lampiran chat (KB) untuk customer, tamu, dan admin' }
     MapTileLayer:
       type: object
       properties:
@@ -1495,4 +1507,8 @@ components:
         message: { type: string }
         meta: { type: object, nullable: true }
         readAt: { type: string, nullable: true }
+        status: { type: string, enum: [new, in_progress, done], description: Status tindak lanjut (ASUMSI A-100), terpisah dari readAt }
+        statusNote: { type: string, nullable: true, description: Catatan internal admin }
+        statusChangedAt: { type: string, nullable: true }
+        statusChangedBy: { type: object, nullable: true, properties: { id: { type: integer }, name: { type: string } } }
         createdAt: { type: string }

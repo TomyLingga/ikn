@@ -68,7 +68,17 @@ class MenuSeeder extends Seeder
             $byKey['keberlanjutan'],
             $byKey['media'],
             self::i('kemitraan', 'Kemitraan', 'Partnership', '/kemitraan'),
+            ...self::footerRequestItems(),
             $byKey['kontak'],
+        ];
+    }
+
+    /** Formulir permintaan publik di footer (navbar tidak berubah). Dipakai seeder + migrasi 2026_11_30_000530. */
+    public static function footerRequestItems(): array
+    {
+        return [
+            self::i('minta-penawaran', 'Minta Penawaran', 'Request a Quote', '/permintaan/penawaran'),
+            self::i('minta-sampel', 'Minta Sampel', 'Request a Sample', '/permintaan/sampel'),
         ];
     }
 

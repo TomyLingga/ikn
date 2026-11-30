@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Models\Media;
+use App\Support\PrivateFileResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 // Berkas privat hanya lewat sini, dengan MediaPolicy (KEPUTUSAN: tidak pernah di public/storage).
 class FileController extends ApiController
@@ -13,14 +13,6 @@ class FileController extends ApiController
     {
         $this->authorize('view', $media);
 
-        $disk = Storage::disk($media->disk);
-
-        abort_unless($disk->exists($media->path), 404);
-
-        return response()->file($disk->path($media->path), [
-            'Content-Type' => $media->mime,
-            'Content-Disposition' => 'inline; filename="'.addslashes($media->original_name).'"',
-            'Cache-Control' => 'private, max-age=0',
-        ]);
+        return PrivateFileResponse::inline($media);
     }
 }

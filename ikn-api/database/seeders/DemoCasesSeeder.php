@@ -120,6 +120,7 @@ class DemoCasesSeeder extends Seeder
             'subject' => 'Distributor untuk pasar Singapura',
             'message' => 'We are interested in becoming a distributor for Resiprene products in Singapore and Malaysia. Could you share your distributor requirements and export price list?',
             'meta' => ['ip' => '203.116.4.21', 'userAgent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) Safari/605.1.15'],
+            'read_at' => now(), 'status' => ContactMessage::STATUS_IN_PROGRESS, 'status_note' => 'Diteruskan ke bagian pemasaran ekspor.',
         ]));
 
         // Pesan lama yang sudah dibaca (15 hari lalu).
@@ -129,6 +130,7 @@ class DemoCasesSeeder extends Seeder
             'message' => 'Selamat siang, apakah PT IKN sedang membuka lowongan operator produksi di Tanjung Morawa? Saya berpengalaman 5 tahun di pabrik karet.',
             'meta' => ['ip' => '36.72.8.4', 'userAgent' => 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile'],
             'read_at' => now()->addDay(),
+            'status' => ContactMessage::STATUS_DONE, 'status_note' => 'Sudah dijawab lewat email.',
         ]));
     }
 

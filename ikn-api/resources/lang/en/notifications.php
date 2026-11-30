@@ -55,6 +55,10 @@ return [
             'title' => 'New order document',
             'body' => 'We attached ":label" to order :number.',
         ],
+        'signed_invoice' => [
+            'title' => 'Signed invoice available',
+            'body' => 'The signed scan of invoice :invoice for order :number can be downloaded on the order page.',
+        ],
         'tracking' => [
             'title' => 'Shipping update',
             'body' => 'Order :number: :note',
@@ -193,11 +197,73 @@ return [
             'title' => 'New customer registration',
             'body' => ':who registered and is waiting for approval.',
         ],
+        // Quote requests, sample requests and contact messages (ASUMSI A-100, A-101).
+        'quote_request_new' => [
+            'title' => 'New quote request',
+            'body' => ':company sent quote request :number.',
+        ],
+        'sample_request_new' => [
+            'title' => 'New sample request',
+            'body' => ':company sent sample request :number.',
+        ],
+        'contact_message_new' => [
+            'title' => 'New contact message',
+            'body' => ':name sent a message: :subject',
+        ],
+        // RFQ price offers (ASUMSI A-106).
+        'rfq_offer_accepted' => [
+            'title' => 'Price offer accepted',
+            'body' => ':company accepted the offer for :number. Waiting for checkout.',
+        ],
+        'rfq_offer_rejected' => [
+            'title' => 'Price offer rejected',
+            'body' => ':company rejected the offer for :number: :reason',
+        ],
+        'rfq_offer_countered' => [
+            'title' => 'Counter-offer received',
+            'body' => ':company sent a counter-offer of :total for :number.',
+        ],
+        'rfq_offer_expired' => [
+            'title' => 'Price offer expired',
+            'body' => 'Offer round :round for :number has expired. Extend it or send a new offer.',
+        ],
+    ],
+
+    // Customer quote/sample requests (ASUMSI A-100).
+    'request' => [
+        'status_changed' => [
+            'title' => 'Request :number status',
+            'body' => 'Request :number is now :status.',
+        ],
+        // RFQ price offers (ASUMSI A-106).
+        'offer_sent' => [
+            'title' => 'Price offer :number',
+            'body' => 'A price offer of :total for :number is valid until :until. Accept, reject, or send a counter-offer.',
+        ],
+        'offer_revised' => [
+            'title' => 'New price offer :number',
+            'body' => 'A new offer of :total for :number is valid until :until.',
+        ],
+        'offer_extended' => [
+            'title' => 'Offer :number extended',
+            'body' => 'The offer for :number is now valid until :until.',
+        ],
+        'offer_counter_accepted' => [
+            'title' => 'Counter-offer accepted',
+            'body' => 'Your counter-offer for :number is accepted. Check out before :until.',
+        ],
+        'offer_expired' => [
+            'title' => 'Offer :number expired',
+            'body' => 'The offer for :number has expired. Contact us if you still need it.',
+        ],
     ],
 
     'tracking_not_allowed' => 'Shipping notes can only be changed while the order is shipped.',
+    'chat_attachment_preview' => 'Attachment: :name',
     'chat_context_invalid' => 'The referenced product or order was not found.',
     'chat_customer_invalid' => 'Customer not found.',
+    'chat_attachment_rate_limited' => 'Too many files sent in a short time. Try again in :seconds seconds.',
+    'chat_attachment_quota' => 'This conversation has reached its attachment limit for 24 hours (:count files or :mb MB). Send a text message, or sign in to send more files.',
     'chat_edit_window_passed' => 'A message can only be edited or retracted within :seconds seconds of sending. That time has passed.',
     'chat_message_retracted' => 'This message has already been retracted.',
     'chat_message_not_yours' => 'You can only edit or retract messages you sent yourself.',

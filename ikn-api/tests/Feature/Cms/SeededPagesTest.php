@@ -65,7 +65,7 @@ class SeededPagesTest extends TestCase
         $header = $this->getJson('/api/v1/content/menus/header')->assertOk()->json('data.items');
         $this->assertSame(['home', 'tentang', 'bisnis', 'media', 'keberlanjutan', 'kontak'], array_column($header, 'key'));
         $footer = array_column($this->getJson('/api/v1/content/menus/footer')->assertOk()->json('data.items'), 'url');
-        $this->assertSame(['/', '/tentang', '/bisnis', '/kualitas', '/keberlanjutan', '/media', '/kemitraan', '/kontak'], $footer);
+        $this->assertSame(['/', '/tentang', '/bisnis', '/kualitas', '/keberlanjutan', '/media', '/kemitraan', '/permintaan/penawaran', '/permintaan/sampel', '/kontak'], $footer);
 
         foreach (['sertifikat', 'pelanggan', 'reach', 'whistleblowing', 'unduhan', 'produk'] as $gone) {
             $this->getJson("/api/v1/content/pages/{$gone}")->assertStatus(404);

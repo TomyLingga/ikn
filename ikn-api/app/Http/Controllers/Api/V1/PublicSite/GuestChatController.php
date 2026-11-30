@@ -9,12 +9,15 @@ use App\Http\Requests\Chat\StartGuestChatRequest;
 use App\Models\ChatConversation;
 use App\Models\ChatMessage;
 use App\Services\Chat\ChatService;
+use App\Support\PrivateFileResponse;
 
 /**
  * Live chat untuk pengunjung yang belum login (ASUMSI A-73). Tamu mengisi nama/email/telepon + pesan pertama,
  * menerima `token` acak yang disimpan browsernya, lalu memakai token itu untuk membaca/mengirim pesan.
  * Token salah → 404. Setelah login, token bisa diambil alih lewat POST /customer/chat/claim.
  * Tamu juga bisa mengedit/menarik pesannya sendiri selama jendela edit (ASUMSI A-99); tidak ada penghapusan.
+ * Lampiran (ASUMSI A-104): tamu tidak punya sesi, jadi berkas lampiran percakapannya dibuka lewat
+ * GET /chat/guest/files/{media}?token= (token percakapan diperiksa, bukan MediaPolicy).
  */
 class GuestChatController extends ApiController
 {
@@ -31,8 +34,9 @@ class GuestChatController extends ApiController
         return $this->created([
             'token' => $conversation->guest_token,
             'conversation' => $this->chat->presentForCustomer($conversation->fresh()),
-            'message' => $this->chat->presentMessage($message, false, $conversation->guest_name),
+            'message' => $this->chat->presentMessage($message, false, $conversation->guest_name, null, $conversation->guest_token),
             'editWindowSeconds' => ChatService::editWindowSeconds(),
+            'attachmentMaxKb' => $this->chat->attachmentMaxKb(),
         ]);
     }
 
@@ -42,16 +46,33 @@ class GuestChatController extends ApiController
 
         return $this->data(
             ['conversation' => $this->chat->presentForCustomer($conversation)]
-            + $this->chat->threadPayload($conversation, $request->validated(), false)
+            + $this->chat->threadPayload($conversation, $request->validated(), false, null, $request->token())
         );
     }
 
     public function send(GuestChatRequest $request)
     {
         $conversation = $this->conversation($request);
-        $message = $this->chat->send($conversation, null, ChatMessage::ROLE_CUSTOMER, (string) $request->validated()['body']);
+        $attachment = null;
+        if ($request->hasFile('file')) {
+            // Tamu tanpa akun: batas per menit + kuota harian sebelum berkas disimpan (disk produksi kecil).
+            $this->chat->assertGuestAttachmentAllowed($conversation, $request->file('file'), $request->ip());
+            $attachment = $this->chat->storeAttachment($request->file('file'), null);
+        }
+        $message = $this->chat->send($conversation, null, ChatMessage::ROLE_CUSTOMER, (string) ($request->validated()['body'] ?? ''), null, $attachment);
 
         return $this->created($this->result($conversation, $message));
+    }
+
+    /** Lampiran di percakapan tamu ini; token salah, berkas bukan milik percakapan, atau lampiran ditarik admin → 404. */
+    public function file(GuestChatRequest $request, $media)
+    {
+        $file = $this->chat->guestAttachment($this->conversation($request), (int) $media);
+        if (! $file) {
+            throw ApiException::notFound();
+        }
+
+        return PrivateFileResponse::inline($file);
     }
 
     /** Edit pesan sendiri selama jendela edit; lewat batas → 409 CHAT_EDIT_WINDOW_PASSED. */
@@ -96,7 +117,7 @@ class GuestChatController extends ApiController
     {
         return [
             'conversation' => $this->chat->presentForCustomer($conversation->fresh()),
-            'message' => $this->chat->presentMessage($message, false, $conversation->guest_name),
+            'message' => $this->chat->presentMessage($message, false, $conversation->guest_name, null, $conversation->guest_token),
         ];
     }
 }

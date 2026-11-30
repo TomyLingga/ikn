@@ -16,7 +16,7 @@ class ChatMessage extends Model
 
     public const BODY_MAX = 2000;
 
-    protected $fillable = ['conversation_id', 'sender_id', 'sender_role', 'body', 'context', 'revision'];
+    protected $fillable = ['conversation_id', 'sender_id', 'sender_role', 'body', 'context', 'attachment_media_id', 'revision'];
 
     protected $hidden = ['edit_history'];
 
@@ -36,6 +36,12 @@ class ChatMessage extends Model
     public function sender()
     {
         return $this->belongsTo(User::class, 'sender_id')->withTrashed();
+    }
+
+    /** Lampiran pesan (ASUMSI A-104), berkas di disk private. */
+    public function attachment()
+    {
+        return $this->belongsTo(Media::class, 'attachment_media_id');
     }
 
     public function isRetracted(): bool

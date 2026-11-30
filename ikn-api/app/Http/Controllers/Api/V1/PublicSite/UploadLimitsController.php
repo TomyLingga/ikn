@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\PublicSite;
 
 use App\Http\Controllers\Api\V1\ApiController;
+use App\Services\Chat\ChatService;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
@@ -11,7 +12,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 class UploadLimitsController extends ApiController
 {
-    public function show()
+    public function show(ChatService $chat)
     {
         $serverKb = (int) floor(UploadedFile::getMaxFilesize() / 1024);
         $limit = fn ($configKb) => $serverKb > 0 ? min((int) $configKb, $serverKb) : (int) $configKb;
@@ -23,6 +24,8 @@ class UploadLimitsController extends ApiController
             'proofKb' => $limit(config('ikn.commerce.proof_max_kb')),
             'attachmentKb' => $limit(config('ikn.commerce.attachment_max_kb')),
             'wbsKb' => $limit(config('ikn.wbs.attachment_max_kb')),
+            // Lampiran live chat (ASUMSI A-104): dari setting chat.attachment_max_kb.
+            'chatKb' => $limit($chat->attachmentMaxKb()),
             'serverKb' => $serverKb,
         ]);
     }

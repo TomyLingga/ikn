@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
-import { AdminCard } from '@/components/admin/AdminPage';
+import { AdminCard, type AdminCardCollapse } from '@/components/admin/AdminPage';
 import { firstError, type FieldErrors } from '@/components/admin/cms';
 import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
@@ -26,6 +26,8 @@ interface Props {
   value: MapSettings;
   onChange: (patch: Partial<MapSettings>) => void;
   errors: FieldErrors;
+  /** Dipakai Pengaturan Situs: kartu bisa dilipat. */
+  collapse?: AdminCardCollapse;
   /** Naik setiap pengaturan berhasil disimpan: pratinjau memuat ulang lapisan yang berlaku di situs. */
   version?: number;
 }
@@ -35,7 +37,7 @@ interface Props {
  * tombol "Uji penyedia peta" (POST /admin/site-settings/maps-test memakai isian form walau belum disimpan), dan peta
  * pratinjau yang memakai lapisan hasil uji.
  */
-export default function MapSettingsCard({ value, onChange, errors, version = 0 }: Props) {
+export default function MapSettingsCard({ value, onChange, errors, version = 0, collapse }: Props) {
   const { lang } = useLang();
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
   const [testing, setTesting] = useState(false);
@@ -113,6 +115,7 @@ export default function MapSettingsCard({ value, onChange, errors, version = 0 }
 
   return (
     <AdminCard
+      collapse={collapse}
       title={t('Peta', 'Maps')}
       desc={t(
         'Penyedia gambar peta untuk semua peta: alamat customer, pelabuhan tujuan, lokasi pabrik, halaman Kontak, footer, beranda, dan peta pelanggan. Pencarian alamat tidak terpengaruh.',

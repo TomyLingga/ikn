@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
 import Spinner from '@/components/Spinner';
-import { ChatComposer, ChatThread, useChatEditing, useChatMessages } from '@/components/chat';
+import { ChatComposer, ChatThread, chatSendOptions, useChatEditing, useChatMessages } from '@/components/chat';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, type Envelope } from '@/lib/api';
 import { queryString, refreshAdminBadges, type AdminChatConversation } from '@/lib/admin';
@@ -105,10 +105,11 @@ function countLabel(n: number): string {
 // retractions from the other side), older pages on scroll, sending, editing/retracting own messages, read receipts.
 function useAdminThread(id: number | null, active: boolean, lang: Lang, onRead: (id: number) => void, onSent: () => void) {
   const [conversation, setConversation] = useState<AdminChatConversation | null>(null);
-  const { messages, hasMore, loadingOlder, editWindow, reset: resetMessages, token: threadToken, upsert, applyPage, pollQuery, loadOlder: loadOlderPage } = useChatMessages();
+  const { messages, hasMore, loadingOlder, editWindow, attachmentMaxKb, reset: resetMessages, token: threadToken, upsert, applyPage, pollQuery, loadOlder: loadOlderPage } = useChatMessages();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
+  const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const unreadRef = useRef(0);
   const activeRef = useRef(active);
@@ -148,6 +149,7 @@ function useAdminThread(id: number | null, active: boolean, lang: Lang, onRead: 
     resetMessages();
     resetEditing();
     setDraft('');
+    setFile(null);
     setError('');
     unreadRef.current = 0;
     if (!id) return;
@@ -205,13 +207,14 @@ function useAdminThread(id: number | null, active: boolean, lang: Lang, onRead: 
 
   const send = useCallback(async () => {
     const body = draft.trim();
-    if (!id || !body || sending) return;
+    if (!id || (!body && !file) || sending) return;
     setSending(true);
     setError('');
     try {
-      const res = await api<{ conversation: AdminChatConversation; message: ChatMessage }>(`/admin/chats/${id}/messages`, { method: 'POST', body: { body } });
+      const res = await api<{ conversation: AdminChatConversation; message: ChatMessage }>(`/admin/chats/${id}/messages`, chatSendOptions({ body }, file));
       upsert([res.message]);
       setDraft('');
+      setFile(null);
       setConversation(res.conversation);
       onSent();
       refreshAdminBadges();
@@ -220,7 +223,7 @@ function useAdminThread(id: number | null, active: boolean, lang: Lang, onRead: 
     } finally {
       setSending(false);
     }
-  }, [id, draft, sending, upsert, onSent]);
+  }, [id, draft, file, sending, upsert, onSent]);
 
   return {
     conversation,
@@ -229,9 +232,12 @@ function useAdminThread(id: number | null, active: boolean, lang: Lang, onRead: 
     loading,
     loadingOlder,
     editWindow,
+    attachmentMaxKb,
     error,
     draft,
     setDraft,
+    file,
+    setFile,
     sending: sending || editBusy,
     send,
     loadOlder,
@@ -288,6 +294,9 @@ function ThreadBody({ thread, lang, t }: ThreadBodyProps) {
         placeholder={t('Tulis balasan…', 'Write a reply…')}
         editing={thread.editing}
         onCancelEdit={thread.cancelEdit}
+        file={thread.file}
+        onFileChange={thread.setFile}
+        maxFileKb={thread.attachmentMaxKb || undefined}
       />
     </>
   );

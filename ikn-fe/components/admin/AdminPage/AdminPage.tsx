@@ -372,6 +372,20 @@ function RowMenu({ items }: { items: Array<RowAction & { tone: string }> }) {
   );
 }
 
+/** Kartu yang bisa dilipat (Pengaturan Situs): kepala = tombol aria-expanded; isi tetap terpasang saat dilipat. */
+export interface AdminCardCollapse {
+  /** id elemen kartu (tujuan tautan #id). */
+  id: string;
+  open: boolean;
+  onToggle: () => void;
+  /** Ringkasan satu baris isi kartu, tampil di kepala. */
+  summary?: ReactNode;
+  /** Ada perubahan yang belum disimpan di kartu ini. */
+  dirty?: boolean;
+  /** false = isi belum pernah dibuka dan belum dirender (dirender saat pertama dibuka, lalu tetap terpasang). */
+  mounted?: boolean;
+}
+
 // Kartu ringkas untuk modul konten (CMS)
 interface AdminCardProps {
   title?: string;
@@ -380,9 +394,53 @@ interface AdminCardProps {
   children: ReactNode;
   foot?: ReactNode;
   className?: string;
+  collapse?: AdminCardCollapse;
 }
 
-export function AdminCard({ title, desc, action, children, foot, className = '' }: AdminCardProps) {
+export function AdminCard({ title, desc, action, children, foot, className = '', collapse }: AdminCardProps) {
+  const { lang } = useLang();
+  if (collapse) {
+    const bodyId = `${collapse.id}-body`;
+    const unsaved = lang === 'en' ? 'Unsaved' : 'Belum disimpan';
+    return (
+      <section
+        id={collapse.id}
+        className={`admin-card admin-card-fold${collapse.open ? ' is-open' : ''}${collapse.dirty ? ' is-dirty' : ''} ${className}`.trim()}
+        data-fold-card={collapse.id}
+      >
+        <h2 className="admin-card-title admin-fold-heading">
+          <button type="button" className="admin-fold-toggle" aria-expanded={collapse.open} aria-controls={bodyId} onClick={collapse.onToggle}>
+            <span className="admin-fold-text">
+              <span className="admin-fold-title">
+                {title}
+                {collapse.dirty && <span className="admin-fold-dirty">{unsaved}</span>}
+              </span>
+              {collapse.summary && <span className="admin-fold-summary">{collapse.summary}</span>}
+            </span>
+            <Icon name="chevronRight" size={18} className="admin-fold-chevron" />
+          </button>
+        </h2>
+        <div id={bodyId} className="admin-card-body admin-fold-body" role="region" aria-label={title} hidden={!collapse.open}>
+          {collapse.mounted !== false && (
+            <>
+              {(desc || action) && (
+                <div className="admin-fold-desc">
+                  {desc && <p className="admin-desc">{desc}</p>}
+                  {action && (
+                    <button type="button" className="btn btn-solid btn-sm" onClick={action.onClick}>
+                      <Icon name={action.icon || 'plus'} size={15} /> {action.label}
+                    </button>
+                  )}
+                </div>
+              )}
+              {children}
+              {foot && <div className="admin-card-foot">{foot}</div>}
+            </>
+          )}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={`admin-card ${className}`.trim()}>
       {(title || desc || action) && (

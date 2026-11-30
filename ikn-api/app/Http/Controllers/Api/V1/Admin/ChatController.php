@@ -99,7 +99,9 @@ class ChatController extends ApiController
     /** Membalas percakapan yang diarsipkan diperbolehkan dan tidak mengeluarkannya dari arsip. */
     public function send(SendChatMessageRequest $request, ChatConversation $conversation)
     {
-        $message = $this->chat->send($conversation, $request->user(), ChatMessage::ROLE_ADMIN, $request->validated()['body']);
+        $admin = $request->user();
+        $attachment = $request->hasFile('file') ? $this->chat->storeAttachment($request->file('file'), $admin) : null;
+        $message = $this->chat->send($conversation, $admin, ChatMessage::ROLE_ADMIN, (string) ($request->validated()['body'] ?? ''), null, $attachment);
 
         return $this->created($this->result($conversation, $message, $request->user()));
     }

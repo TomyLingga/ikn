@@ -7,7 +7,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Icon from '@/components/Icon';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
-import { api, ApiError, errorMessage, fieldErrors } from '@/lib/api';
+import { api, ApiError, errorMessage, fieldErrors, PASSWORD_CHANGE_PATH } from '@/lib/api';
+import { safeRedirect, safeRedirectPath } from '@/lib/safe-redirect';
 import ThemeToggle from '@/components/ThemeToggle';
 import AuthVisual from '@/components/auth/AuthVisual';
 import PasswordChecklist from '@/components/PasswordChecklist';
@@ -72,11 +73,17 @@ function AuthCard() {
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
   }
 
-  function safePath(path: string | null): string | null {
-    return path && path.startsWith('/') && !path.startsWith('//') ? path : null;
-  }
+  // Tujuan dari ?redirect= / ?next= hanya path di origin ini (lib/safe-redirect.ts); selain itu tujuan bawaan.
+  const redirectRaw = searchParams.get('redirect') || searchParams.get('next');
+  const redirectParam = safeRedirectPath(redirectRaw, { admin: 'allow' });
 
-  const redirectParam = safePath(searchParams.get('redirect') || searchParams.get('next'));
+  // Tujuan customer setelah masuk; kata sandi dari admin yang wajib diganti (ASUMSI A-108) lewat /change-password dulu.
+  function customerDestination(mustChangePassword?: boolean): string {
+    const target = safeRedirect(redirectRaw, '/dashboard', { admin: 'deny' });
+    // Datang dari /change-password (sesi habis) = kembali ke sana dengan ?next= aslinya.
+    if (!mustChangePassword || target === PASSWORD_CHANGE_PATH || target.startsWith(`${PASSWORD_CHANGE_PATH}?`)) return target;
+    return `${PASSWORD_CHANGE_PATH}?next=${encodeURIComponent(target)}`;
+  }
 
   async function resendVerification(email: string) {
     if (resendState === 'sending' || !email) return;
@@ -132,8 +139,8 @@ function AuthCard() {
     try {
       // Coba sebagai customer dulu; bila kredensial bukan customer (422), coba admin.
       try {
-        await loginCustomer(email, password, remember);
-        router.replace(redirectParam && !redirectParam.startsWith('/admin') ? redirectParam : '/dashboard');
+        const account = await loginCustomer(email, password, remember);
+        router.replace(customerDestination(account.mustChangePassword));
         return;
       } catch (customerError) {
         const described = describeLoginError(customerError, email);
@@ -144,7 +151,7 @@ function AuthCard() {
         }
         if (!(customerError instanceof ApiError) || customerError.status !== 422) throw customerError;
         await loginAdmin(email, password, remember);
-        router.replace(redirectParam?.startsWith('/admin') ? redirectParam : '/admin');
+        router.replace(safeRedirect(redirectRaw, '/admin', { admin: 'only' }));
       }
     } catch (err) {
       setError(errorMessage(err, t('Email atau kata sandi tidak sesuai.', 'Incorrect email or password.')));
@@ -222,7 +229,7 @@ function AuthCard() {
           <button
             type="button"
             className={styles.primaryButton}
-            onClick={() => router.replace(admin ? '/admin' : redirectParam && !redirectParam.startsWith('/admin') ? redirectParam : '/dashboard')}
+            onClick={() => router.replace(admin ? '/admin' : customerDestination(customer?.mustChangePassword))}
           >
             {t('Ke dashboard', 'Go to dashboard')} <Icon name="arrow" size={18} />
           </button>

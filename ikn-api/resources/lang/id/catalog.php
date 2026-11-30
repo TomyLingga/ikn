@@ -30,9 +30,12 @@ return [
         'scope' => 'Voucher tidak berlaku untuk produk di keranjang.',
         'not_eligible' => 'Voucher ini tidak berlaku untuk akun Anda.',
         'currency' => 'Voucher hanya berlaku untuk pesanan dalam rupiah.',
+        'rfq_offer' => 'Voucher tidak bisa dipakai untuk pesanan dari penawaran harga.',
     ],
 
     'quote' => [
+        'mixed_categories' => 'Satu pesanan hanya boleh berisi produk dari satu kategori. Keranjang Anda berisi produk dari: :categories. Pesan produk kategori lain dalam pesanan terpisah.',
+        'mixed_factories' => 'Setiap pesanan hanya boleh berisi produk dari satu pabrik asal. Keranjang Anda berisi produk dari: :factories. Pesan produk pabrik lain dalam pesanan terpisah.',
         'items_required' => 'Keranjang kosong.',
         'product_not_found' => 'Produk tidak ditemukan atau tidak tersedia.',
         'product_quote_only' => 'Produk :product hanya tersedia lewat permintaan penawaran.',

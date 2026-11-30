@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\DB;
  * metode bayar disimpan di pending_payment_method dan dipakai FreightQuoteService saat penawaran ongkir diterima.
  * Syarat bayar berjadwal termin (ASUMSI A-97): baris order_installments dibuat sebelum payment pertama, sehingga
  * payment pertama bernilai termin pertama; order CIF membuatnya saat penawaran ongkir diterima (total baru final di sana).
+ * Penawaran harga RFQ (ASUMSI A-106): payload rfqOfferId = item dan harga satuan diambil dari putaran accepted (item dan
+ * harga dari klien diabaikan), RFQ + penawaran dikunci sebelum produk, orders.rfq_offer_id + snapshot disimpan, dan
+ * penawaran + RFQ menjadi ordered dalam transaksi yang sama. Baris tanpa stok (stockTracked false) tidak direserve.
  */
 class CheckoutService
 {
@@ -43,11 +46,12 @@ class CheckoutService
         private DeliveryTermResolver $terms,
         private PaymentTermResolver $paymentTerms,
         private InstallmentService $installments,
+        private RfqOfferService $offers,
     ) {
     }
 
     /**
-     * @param  array  $payload  items[], deliveryTermCode?, paymentTermCode?, addressId?, shippingRateId?, paymentMethodCode, bankAccountId?, voucherCode?, note?, destinationPort?
+     * @param  array  $payload  items[] (diabaikan bila rfqOfferId diisi), rfqOfferId?, deliveryTermCode?, paymentTermCode?, addressId?, shippingRateId?, paymentMethodCode, bankAccountId?, voucherCode?, note?, destinationPort?
      *                          (alamat + tarif wajib hanya untuk term bertarif zona, ASUMSI A-85; paymentTermCode wajib untuk customer ekspor, A-87;
      *                          destinationPort {name, country, countryCode, lat, lng} wajib untuk term CIF, A-89)
      *
@@ -108,6 +112,12 @@ class CheckoutService
         $quoted = $term->pricing_mode === DeliveryTerm::PRICING_QUOTED;
         $port = $this->destinationPort($term, $payload['destinationPort'] ?? null);
 
+        // 0. Penawaran RFQ (ASUMSI A-106): kunci RFQ lalu penawaran (urutan sama dengan RfqOfferService), item dari penawaran.
+        $offer = ! empty($payload['rfqOfferId']) ? $this->offers->lockForCheckout($user, (int) $payload['rfqOfferId']) : null;
+        if ($offer) {
+            $items = $offer->checkoutItems();
+        }
+
         // 1. Kunci baris produk urut id (tidak deadlock antar checkout paralel); calculator membaca nilai terkini.
         $this->lockProducts($items);
 
@@ -121,8 +131,10 @@ class CheckoutService
             $method->code,
             $term,
             $port,
+            $offer?->priceOverrides(),
         );
         $quote->paymentTerm = $paymentTerm;
+        $quote->rfqOfferId = $offer?->id;
         // Term zona tanpa tarif terpilih; term tanpa ongkir selalu punya baris sintetis dari calculator.
         if ($quote->shipping === null) {
             throw \Illuminate\Validation\ValidationException::withMessages(['shippingRateId' => [__('catalog.quote.shipping_rate_invalid')]]);
@@ -143,6 +155,7 @@ class CheckoutService
         $order->forceFill([
             'number' => $number,
             'user_id' => $user->id,
+            'category_id' => $quote->categoryId, // satu kategori per order, menentukan prefix invoice (A-102)
             'status' => $quoted ? Order::STATUS_AWAITING_FREIGHT : Order::STATUS_PENDING_PAYMENT,
             'payment_status' => null,
             'locale' => $user->preferredLocale(),
@@ -180,6 +193,8 @@ class CheckoutService
             'note' => isset($payload['note']) && trim((string) $payload['note']) !== '' ? trim((string) $payload['note']) : null,
             'payment_due_at' => $quoted ? null : $now->copy()->addHours($dueHours),
             'idempotency_key' => $key,
+            'rfq_offer_id' => $offer?->id,
+            'rfq_offer_snapshot' => $offer?->toOrderSnapshot(),
         ])->save();
 
         // 4. Item (snapshot produk) + reserve stok per item.
@@ -204,8 +219,16 @@ class CheckoutService
                 'tax_amount' => $money($line['taxAmount']),
                 'line_total' => $money($line['lineTotal']),
                 'weight_gram' => $line['weightGram'],
+                'stock_tracked' => $line['stockTracked'] ?? true,
             ]);
-            $this->ledger->reserve($product, $line['qty'], $order, $user);
+            if ($line['stockTracked'] ?? true) {
+                $this->ledger->reserve($product, $line['qty'], $order, $user);
+            }
+        }
+
+        // Penawaran RFQ: putaran + RFQ → ordered (satu order per penawaran; orders.rfq_offer_id unik).
+        if ($offer) {
+            $this->offers->markOrdered($offer, $order, $user);
         }
 
         // 5. Kuota voucher.

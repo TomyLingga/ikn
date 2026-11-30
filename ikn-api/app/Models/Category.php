@@ -8,7 +8,7 @@ class Category extends Model
 {
     use HasTranslations;
 
-    protected $fillable = ['slug', 'name', 'description', 'image_media_id', 'sort_order', 'is_active'];
+    protected $fillable = ['slug', 'name', 'description', 'image_media_id', 'sort_order', 'is_active', 'invoice_prefix'];
 
     protected $translatable = ['name', 'description'];
 
@@ -27,6 +27,14 @@ class Category extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    /** Prefix nomor invoice kategori ini (ASUMSI A-102); null = pakai setting commerce `invoice_prefix`. */
+    public function invoicePrefix(): ?string
+    {
+        $prefix = trim((string) $this->invoice_prefix, '/ ');
+
+        return $prefix === '' ? null : $prefix;
     }
 
     /** Bentuk ringkas untuk disematkan di produk (kontrak bagian 6). */

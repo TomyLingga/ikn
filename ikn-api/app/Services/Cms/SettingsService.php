@@ -95,6 +95,9 @@ class SettingsService
         'maps.custom_satellite_url' => ['type' => 'tile_url', 'public' => false, 'default' => ''],
         'maps.custom_attribution' => ['type' => 'text', 'max' => 300, 'public' => false, 'default' => ''],
         'maps.custom_max_zoom' => ['type' => 'int', 'min' => 1, 'max' => 22, 'public' => false, 'default' => 19],
+        // Batas ukuran lampiran live chat dalam KB (ASUMSI A-104), berlaku untuk customer, tamu, dan admin. Diumumkan ke
+        // FE lewat GET /upload-limits (chatKb) agar berkas terlalu besar ditolak sebelum dikirim.
+        'chat.attachment_max_kb' => ['type' => 'int', 'min' => 100, 'max' => 20480, 'public' => false, 'default' => 5120],
     ];
 
     /** Kunci setting bertipe media (nilai = id media), dipakai MediaService untuk melindungi berkas dari hapus. */

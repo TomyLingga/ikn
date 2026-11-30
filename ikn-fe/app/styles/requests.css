@@ -1,0 +1,52 @@
+/* Permintaan penawaran (RFQ) dan sampel (ASUMSI A-100, A-101): formulir, halaman lacak, daftar portal.
+   Dimuat oleh (site)/layout.tsx dan (customer)/dashboard/layout.tsx setelah commerce.css (kelas .co-fields, .addr-*).
+   Warna hanya dari token tema (A-91). */
+.req-container { max-width: 920px; }
+.req-lead { max-width: 60ch; margin-top: 14px; color: var(--ink-soft); }
+.req-head-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.req-form { gap: 26px; }
+.req-fieldset { min-width: 0; margin: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.req-legend { padding: 0 8px; margin-left: -8px; font-weight: 600; font-size: 1rem; color: var(--ink); }
+.req-fieldset .co-fields { margin-top: 6px; }
+.req-hint { color: var(--ink-soft); font-size: 0.84rem; line-height: 1.5; }
+.req-hint a { color: var(--tm-accent-ink, var(--primary)); text-decoration: underline; }
+.req-items { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+.req-item { padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
+.req-item:last-of-type { border-bottom: 0; padding-bottom: 0; }
+.req-item-actions { display: flex; justify-content: flex-end; }
+.req-items > .btn { align-self: flex-start; }
+.req-check { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; flex-direction: row !important; }
+.req-check input { width: auto; }
+.req-submit { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.req-submit .btn { margin-top: 0; }
+.req-success { padding: 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.req-success .vm-icon { color: var(--ok, var(--green)); margin-bottom: 10px; }
+.req-success p { max-width: 60ch; margin-top: 10px; }
+.req-success-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
+.req-track { display: flex; flex-direction: column; gap: 16px; }
+.req-track-form { max-width: 720px; }
+.req-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.req-portal-note { margin-bottom: 18px; }
+.req-cta { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.req-cta p { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
+.req-cta-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.pd-request-links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+
+/* Portal: daftar "Permintaan saya". */
+.req-portal-form { max-width: 920px; }
+.req-list { display: flex; flex-direction: column; gap: 12px; }
+.req-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.req-row:hover { border-color: var(--line-strong); }
+.req-row-number { font-family: var(--font-mono, monospace); font-weight: 600; }
+.req-row-sub { color: var(--ink-soft); font-size: 0.84rem; }
+.req-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.req-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.req-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.req-tabs button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 0.86rem; cursor: pointer; }
+.req-tabs button[aria-pressed='true'] { border-color: var(--tm-accent, var(--primary)); background: color-mix(in srgb, var(--tm-accent, var(--primary)) 12%, transparent); }
+
+@media (max-width: 640px) {
+  .req-fieldset { padding: 16px; }
+  .req-row { grid-template-columns: minmax(0, 1fr); }
+  .req-row-side { align-items: flex-start; flex-direction: row; }
+}

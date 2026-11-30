@@ -248,3 +248,12 @@
 .subtotal strong {
   font-size: 1.2rem;
 }
+
+/* Keranjang multi kategori (2026-11-30): kelompok per kategori dengan subtotal dan tombol checkout sendiri. */
+.splitNote { margin: 0 0 4px; padding: 10px 12px; border-radius: 10px; background: var(--info-tint); color: var(--ink); font-size: 0.85rem; line-height: 1.45; }
+.group { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.groupTitle { margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--primary) 6%, var(--surface)); font-size: 0.95rem; font-weight: 700; }
+.group .item { padding: 12px; }
+.group .item:nth-last-child(2) { border-bottom: 0; }
+.groupFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 0.88rem; }
+.groupFoot :global(.btn) { flex: 1 1 auto; justify-content: center; }

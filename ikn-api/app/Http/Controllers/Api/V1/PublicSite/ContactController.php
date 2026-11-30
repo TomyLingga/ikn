@@ -5,11 +5,12 @@ namespace App\Http\Controllers\Api\V1\PublicSite;
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\PublicSite\StoreContactRequest;
 use App\Models\ContactMessage;
+use App\Services\Requests\RequestNotifier;
 
-// Formulir kontak publik (ASUMSI A-22). Notifikasi email admin menyusul saat SMTP relay dikonfigurasi.
+// Formulir kontak publik (ASUMSI A-22). Pesan baru memberi tahu admin modul messages lewat lonceng + email (A-100).
 class ContactController extends ApiController
 {
-    public function store(StoreContactRequest $request)
+    public function store(StoreContactRequest $request, RequestNotifier $notifier)
     {
         $data = $request->validated();
 
@@ -26,6 +27,8 @@ class ContactController extends ApiController
                 'userAgent' => mb_substr((string) $request->userAgent(), 0, 255),
             ]),
         ]);
+
+        $notifier->contactReceived($message);
 
         return $this->created(
             ['id' => $message->id, 'receivedAt' => $message->created_at->toApiString()],

@@ -6,6 +6,7 @@ use App\Mail\Account\VerifyEmail;
 use App\Models\CustomerProfile;
 use App\Models\User;
 use App\Services\Notification\InAppNotifier;
+use App\Services\Requests\RequestTracker;
 use App\Support\Countries;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -91,6 +92,8 @@ class RegistrationService
 
         if (! $user->hasVerifiedEmail()) {
             $user->forceFill(['email_verified_at' => now()])->save();
+            // Email kini terbukti milik akun: permintaan RFQ/sampel tamu dengan email ini ditautkan (ASUMSI A-100).
+            app(RequestTracker::class)->claimFor($user);
         }
 
         return true;

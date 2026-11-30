@@ -24,12 +24,15 @@ export default function FieldInput({ label, def, value, onChange, icons = [], er
   const required = def.required ? <span className="cms-req">*</span> : null;
 
   if (def.type === 'boolean') {
+    // Pembungkus .cms-check-field = tempat AdminFieldHelp menaruh tombol "?" (di luar <label> agar nama checkbox bersih).
     return (
-      <label className="cms-check">
-        <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />
-        <span>{label}</span>
+      <div className="cms-check-field">
+        <label className="cms-check">
+          <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />
+          <span>{label}</span>
+        </label>
         {error && <small className="cms-field-error">{error}</small>}
-      </label>
+      </div>
     );
   }
 

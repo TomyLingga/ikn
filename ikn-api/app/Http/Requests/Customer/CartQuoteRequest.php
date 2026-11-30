@@ -18,7 +18,9 @@ class CartQuoteRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'items' => ['required', 'array', 'min:1', 'max:100'],
+            // Penawaran RFQ (ASUMSI A-106): rfqOfferId = item dan harga dari penawaran yang diterima; items dari klien diabaikan.
+            'rfqOfferId' => ['nullable', 'integer', 'min:1'],
+            'items' => ['required_without:rfqOfferId', 'array', 'min:1', 'max:100'],
             'items.*.productSlug' => ['required_without:items.*.productId', 'nullable', 'string', 'max:160'],
             'items.*.productId' => ['nullable', 'integer'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:1000000000'],

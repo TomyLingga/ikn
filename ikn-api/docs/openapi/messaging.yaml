@@ -73,9 +73,16 @@ paths:
       tags: [chat]
       security: [{ cookieAuth: [] }]
       summary: Kirim pesan (membuat percakapan bila belum ada); maks. 30 pesan per menit
+      description: 'Lampiran (ASUMSI A-104): kirim multipart/form-data dengan `file` (gambar jpg/png/webp atau PDF, ≤ setting chat.attachment_max_kb); body boleh kosong bila ada file; context sebagai context[type]/context[slug]/context[number]. 413 FILE_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE.'
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+                body: { type: string, maxLength: 2000 }
           application/json:
             schema:
               type: object
@@ -191,15 +198,19 @@ paths:
     post:
       tags: [chat]
       summary: Kirim pesan sebagai tamu; maks. 30 per menit
+      description: 'Lampiran (ASUMSI A-104): multipart/form-data dengan token + file (+ body opsional), aturan sama dengan /customer/chat/messages. URL lampiran di respons memakai GET /chat/guest/files/{media}?token=. Pesan berberkas dari tamu dibatasi sebelum berkas disimpan (config ikn.chat): guest_attachments_per_minute (5) per menit per IP dan per percakapan = 429 CHAT_ATTACHMENT_RATE_LIMITED (meta retryAfter detik); kuota 24 jam per percakapan guest_daily_attachment_count (20) berkas atau guest_daily_attachment_kb (51200) KB termasuk berkas ini, dan guest_daily_attachments_per_ip (40) berkas per IP = 429 CHAT_ATTACHMENT_QUOTA (meta maxFiles, scope conversation|ip). Pesan teks tidak terkena batas ini.'
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema: { type: object, required: [token, file], properties: { token: { type: string }, file: { type: string, format: binary }, body: { type: string, maxLength: 2000 } } }
           application/json:
             schema: { type: object, required: [token, body], properties: { token: { type: string }, body: { type: string, maxLength: 2000 } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { conversation: { $ref: '#/components/schemas/CustomerChatConversation' }, message: { $ref: '#/components/schemas/ChatMessage' } } } } } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { description: 'CHAT_ATTACHMENT_RATE_LIMITED | CHAT_ATTACHMENT_QUOTA (lampiran tamu), atau TOO_MANY_REQUESTS (throttle rute 30/menit)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /chat/guest/messages/{message}:
     put:
       tags: [chat]
@@ -233,6 +244,18 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: 'Token salah, atau pesan bukan bagian percakapan token itu' }
         '409': { description: 'CHAT_EDIT_WINDOW_PASSED (meta.windowSeconds) | CHAT_MESSAGE_RETRACTED' }
+  /chat/guest/files/{media}:
+    get:
+      tags: [chat]
+      summary: 'Lampiran chat milik percakapan tamu (ASUMSI A-104); token percakapan wajib di query, maks. 120 per menit'
+      description: 'Berkas dikirim inline lewat App\Support\PrivateFileResponse (X-Content-Type-Options nosniff, Content-Disposition inline dengan filename ASCII aman + filename* UTF-8). 404 bila token salah, berkas bukan lampiran percakapan itu, atau lampiran pesan admin yang sudah ditarik.'
+      parameters:
+        - { name: media, in: path, required: true, schema: { type: integer } }
+        - { name: token, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Isi berkas }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /chat/guest/read:
     post:
       tags: [chat]
@@ -268,6 +291,9 @@ paths:
                       payments: { type: integer, nullable: true, description: pembayaran awaiting_verification (modul payments) }
                       customers: { type: integer, nullable: true, description: customer berstatus pending (modul customers) }
                       chat: { type: integer, nullable: true, description: percakapan aktif (tidak diarsipkan) dengan pesan customer belum dibaca (modul chat) }
+                      quoteRequests: { type: integer, nullable: true, description: 'RFQ yang menunggu tindakan admin (modul orders, ASUMSI A-100/A-106): status new, plus in_progress yang belum punya putaran penawaran atau yang putaran terakhirnya dibalas harga oleh customer (proposed oleh customer), ditolak, atau kedaluwarsa. RFQ quoted/accepted (giliran customer) tidak dihitung.' }
+                      sampleRequests: { type: integer, nullable: true, description: 'permintaan sampel berstatus new (modul orders, ASUMSI A-101)' }
+                      contactMessages: { type: integer, nullable: true, description: 'pesan kontak berstatus tindak lanjut new (modul messages, ASUMSI A-100)' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /admin/notifications:
     get:
@@ -359,10 +385,14 @@ paths:
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema: { type: object, properties: { file: { type: string, format: binary, description: 'lampiran ASUMSI A-104 (gambar jpg/png/webp atau PDF)' }, body: { type: string, maxLength: 2000 } } }
           application/json:
             schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 2000 } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { conversation: { $ref: '#/components/schemas/AdminChatConversation' }, message: { $ref: '#/components/schemas/ChatMessage' } } } } } } } }
+        '413': { description: FILE_TOO_LARGE (setting chat.attachment_max_kb) }
+        '415': { description: UNSUPPORTED_MEDIA_TYPE }
         '422': { $ref: '#/components/responses/ValidationError' }
   /admin/chats/{conversation}/messages/{message}:
     put:
@@ -438,6 +468,7 @@ paths:
       tags: [admin-orders]
       security: [{ cookieAuth: [] }]
       summary: Unggah lampiran order (faktur pajak, surat jalan) ke disk private; hanya order yang sudah dibayar; customer mendapat notifikasi
+      description: 'kind signed_invoice (ASUMSI A-103) = scan invoice bertanda tangan, paling banyak satu per order: unggahan baru menghapus baris dan berkas lama dalam transaksi yang sama; customer mendapat email SignedInvoiceUploaded + notifikasi order.signed_invoice (bukan order.attachment).'
       requestBody:
         required: true
         content:
@@ -448,6 +479,7 @@ paths:
               properties:
                 file: { type: string, format: binary, description: 'dokumen PDF atau gambar jpg/png/webp ≤ 10 MB (ikn.commerce.attachment_*); berkas Office/zip → 415' }
                 label: { type: string, maxLength: 120 }
+                kind: { type: string, enum: [general, signed_invoice], default: general }
       responses:
         '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Order' } } } } } }
         '409': { description: 'ATTACHMENT_NOT_ALLOWED: order belum dibayar (meta.status)' }
@@ -523,6 +555,19 @@ components:
         retracted: { type: boolean, description: 'pesan ditarik pengirimnya; tampil sebagai "Pesan ditarik" di kedua sisi' }
         retractedAt: { type: string, format: date-time, nullable: true }
         editableSeconds: { type: integer, description: 'sisa detik pemirsa masih boleh mengedit/menarik pesan ini; 0 = bukan pesannya (admin: bukan ia pengirimnya), sudah ditarik, atau lewat batas. FE menghitung tenggat dari saat respons diterima' }
+        attachment:
+          type: object
+          nullable: true
+          description: 'ASUMSI A-104: lampiran berkas; null bila tanpa lampiran atau pesan ditarik. url = /api/v1/files/{media} (sesi) atau /api/v1/chat/guest/files/{media}?token= (respons tamu)'
+          properties:
+            mediaId: { type: integer }
+            url: { type: string }
+            originalName: { type: string }
+            mime: { type: string }
+            size: { type: integer }
+            kind: { type: string, enum: [image, pdf] }
+            width: { type: integer, nullable: true }
+            height: { type: integer, nullable: true }
     CustomerChatConversation:
       type: object
       nullable: true
@@ -539,6 +584,7 @@ components:
         hasMore: { type: boolean, description: masih ada pesan lebih lama dari halaman ini (selalu false pada polling `after`) }
         changed: { type: array, items: { $ref: '#/components/schemas/ChatMessage' }, description: 'hanya terisi bila `rev` dikirim: pesan lama (id ≤ after) yang diedit/ditarik sejak revisi itu, maks. 200' }
         editWindowSeconds: { type: integer, example: 60, description: 'ikn.chat.edit_window_seconds (env CHAT_EDIT_WINDOW_SECONDS); 0 = edit/tarik dimatikan' }
+        attachmentMaxKb: { type: integer, example: 5120, description: 'ASUMSI A-104: setting chat.attachment_max_kb (juga di GET /admin/chats/{id})' }
     AdminChatConversation:
       type: object
       properties:

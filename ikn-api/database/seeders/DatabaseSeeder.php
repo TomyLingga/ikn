@@ -26,6 +26,8 @@ class DatabaseSeeder extends Seeder
             PaymentTermSeeder::class,    // syarat pembayaran ekspor (T/T di muka, 30/70 terhadap B/L)
             CommerceDemoSeeder::class,   // order demo di berbagai status + payment
             DemoCasesSeeder::class,      // kasus lain: WBS, pesan kontak, stok rendah/habis, audit log
+            RequestDemoSeeder::class,    // permintaan penawaran (RFQ) dan sampel di berbagai status (A-100, A-101)
+            RfqOfferDemoSeeder::class,   // penawaran harga RFQ: satu dalam negosiasi, satu sudah menjadi order (A-106)
         ]);
     }
 }

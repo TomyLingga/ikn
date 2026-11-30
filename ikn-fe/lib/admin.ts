@@ -509,11 +509,16 @@ export interface CommerceSettingsData {
   /** Penawaran ongkir CIF (ASUMSI A-89): masa berlaku bawaan penawaran admin (hari, 1..90) dan batas tunggu order tanpa penawaran berlaku (hari, 1..365). */
   freightQuoteValidDays?: number;
   freightQuoteMaxDays?: number;
+  /** Penawaran harga RFQ (ASUMSI A-106): masa berlaku bawaan dan batas terjauh (hari). */
+  rfqOfferValidDays?: number;
+  rfqOfferMaxDays?: number;
+  /** 2026-11-30: voucher boleh di order penawaran harga (bawaan true). */
+  rfqOfferAllowVoucher?: boolean;
+  /** 2026-11-30: satu order boleh dari dua pabrik asal (bawaan true); false = 422 MIXED_FACTORIES. */
+  allowMultiFactoryOrders?: boolean;
   /** Termin (ASUMSI A-97): pengingat N hari sebelum jatuh tempo dan tiap N hari selama terlambat (0..60, 0 = mati). */
   installmentRemindBeforeDays?: number;
   installmentRemindOverdueDays?: number;
-  /** Nomor invoice: {invoicePrefix}/{urut per bulan}/{bulan Romawi}/{tahun}. */
-  invoicePrefix: string;
   invoiceSignerName: string;
   invoiceSignerTitle: string;
   invoiceCc: string;

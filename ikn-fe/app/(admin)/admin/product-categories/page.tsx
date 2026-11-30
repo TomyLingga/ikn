@@ -19,9 +19,10 @@ interface CategoryForm {
   image: MediaSummary | null;
   sortOrder: number;
   isActive: boolean;
+  invoicePrefix: string;
 }
 
-const emptyForm = (sortOrder: number): CategoryForm => ({ name: emptyI18n(), description: emptyI18n(), slug: '', image: null, sortOrder, isActive: true });
+const emptyForm = (sortOrder: number): CategoryForm => ({ name: emptyI18n(), description: emptyI18n(), slug: '', image: null, sortOrder, isActive: true, invoicePrefix: '' });
 
 function formFromRow(row: Category): CategoryForm {
   return {
@@ -31,8 +32,19 @@ function formFromRow(row: Category): CategoryForm {
     image: row.image,
     sortOrder: row.sortOrder,
     isActive: row.isActive,
+    invoicePrefix: row.invoicePrefix ?? '',
   };
 }
+
+const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+/** Bagian belakang nomor invoice bulan berjalan: /{urut}/{Romawi}/{tahun}. */
+function exampleSuffix(): string {
+  const now = new Date();
+  return `/{urut}/${ROMAN_MONTHS[now.getMonth()]}/${now.getFullYear()}`;
+}
+
+const cleanPrefix = (value: string) => value.trim().replace(/^[\/\s]+|[\/\s]+$/g, '');
 
 function toPayload(form: CategoryForm) {
   return {
@@ -42,6 +54,7 @@ function toPayload(form: CategoryForm) {
     imageMediaId: form.image?.id ?? null,
     sortOrder: form.sortOrder,
     isActive: form.isActive,
+    invoicePrefix: cleanPrefix(form.invoicePrefix),
   };
 }
 
@@ -163,6 +176,11 @@ export default function AdminProductCategories() {
     },
     { key: 'description', label: t('Deskripsi', 'Description'), render: (c) => <span className="admin-cell-wrap">{tr(c.description, lang) || '—'}</span> },
     { key: 'productCount', label: t('Produk', 'Products'), align: 'right', render: (c) => String(c.productCount ?? 0) },
+    {
+      key: 'invoicePrefix',
+      label: t('Prefix invoice', 'Invoice prefix'),
+      render: (c) => (c.invoicePrefix ? <span className="mono">{c.invoicePrefix}</span> : <span className="muted">{t('Belum diisi', 'Not set')}</span>),
+    },
     { key: 'sortOrder', label: t('Urutan', 'Order'), align: 'right', render: (c) => String(c.sortOrder) },
     {
       key: 'isActive',
@@ -224,6 +242,17 @@ export default function AdminProductCategories() {
                 <NumberInput min={0} value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) || 0 })} />
               </label>
             </div>
+            <label>
+              <span className="field-label">
+                {t('Prefix nomor invoice', 'Invoice number prefix')} <span className="cms-req">*</span>
+              </span>
+              <input value={form.invoicePrefix} maxLength={40} required onChange={(e) => setForm({ ...form, invoicePrefix: e.target.value })} placeholder={t('mis. RES atau PMS/X/INV/RA', 'e.g. RES or PMS/X/INV/RA')} />
+              <small className="muted">
+                {t('Nomor lengkap', 'Full number')}: <span className="mono">{(cleanPrefix(form.invoicePrefix) || 'RES') + exampleSuffix()}</span>
+                {t(', urutan dimulai dari 1 tiap bulan per kategori.', ', the sequence starts at 1 every month per category.')}
+              </small>
+              {firstError(formErrors, 'invoicePrefix') && <small className="cms-field-error">{firstError(formErrors, 'invoicePrefix')}</small>}
+            </label>
             <MediaPicker label={t('Gambar kategori', 'Category image')} value={form.image} onChange={(media) => setForm({ ...form, image: media })} accept="image" collection="categories" error={firstError(formErrors, 'imageMediaId')} />
             <label className="cms-check">
               <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />

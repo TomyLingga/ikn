@@ -404,6 +404,13 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
           <p>
             {t('Dibuat', 'Placed')} {formatDateTime(order.date, lang)}
             {order.invoiceNumber ? ` · Invoice ${order.invoiceNumber}` : ''}
+            {order.rfqOffer?.rfqNumber && (
+              <>
+                {' · '}
+                {t('Dari penawaran', 'From offer')}{' '}
+                <Link href={`/dashboard/permintaan/${encodeURIComponent(order.rfqOffer.rfqNumber)}`}>{order.rfqOffer.rfqNumber}</Link>
+              </>
+            )}
           </p>
         </div>
         <div className={styles.headSide}>
@@ -959,6 +966,28 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                     <Icon name="arrowDown" size={16} /> {t('Cetak / simpan PDF', 'Print / save PDF')}
                   </a>
                 </div>
+                {order.signedInvoice?.file && (
+                  // Scan invoice bertanda tangan dari PT IKN (ASUMSI A-103), berkas privat dibuka lewat penampil.
+                  <ul className={styles.files} style={{ marginTop: 12 }}>
+                    <li>
+                      <FileLink
+                        file={{ url: order.signedInvoice.file.url, name: order.signedInvoice.file.originalName, mime: order.signedInvoice.file.mime }}
+                        className={styles.fileLink}
+                      >
+                        <span className={styles.fileIcon}>
+                          <Icon name="file" size={18} />
+                        </span>
+                        <span className={styles.fileBody}>
+                          <strong>{t('Invoice bertanda tangan', 'Signed invoice')}</strong>
+                          <small>
+                            {order.signedInvoice.file.originalName} · {Math.max(1, Math.round(order.signedInvoice.file.size / 1024))} KB · {formatDateTime(order.signedInvoice.at, lang)}
+                          </small>
+                        </span>
+                        <Icon name="eye" size={16} />
+                      </FileLink>
+                    </li>
+                  </ul>
+                )}
               </div>
             </section>
           )}

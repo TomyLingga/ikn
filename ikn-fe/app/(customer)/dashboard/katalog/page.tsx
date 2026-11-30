@@ -1,4 +1,5 @@
 import CatalogBrowser, { parseCatalogQuery } from '@/components/CatalogBrowser';
+import RequestCta from '@/components/RequestCta';
 import { fetchCategories, fetchProducts } from '@/lib/server-data';
 import { sessionForward } from '@/lib/server-session';
 
@@ -18,6 +19,7 @@ export default async function CustomerCatalogPage({ searchParams }: { searchPara
 
   return (
     <div className="shop-page">
+      <RequestCta />
       <CatalogBrowser products={products.items} meta={products.meta} categories={categories} query={query} basePath="/dashboard/katalog" layout="top" />
     </div>
   );

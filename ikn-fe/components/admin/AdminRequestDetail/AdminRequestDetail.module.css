@@ -1,0 +1,9 @@
+/* Detail admin permintaan RFQ/sampel: isi di kiri, kartu ubah status menempel di kanan (layar lebar). */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.side { position: sticky; top: 16px; min-width: 0; }
+.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+
+@media (max-width: 1100px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; }
+}

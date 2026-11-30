@@ -98,6 +98,13 @@ paths:
         pajak dari `exportTaxRate` bila term ber-`taxProfile` export, fee hanya yang USD, tanpa kode unik dan voucher
         (409 VOUCHER_INVALID reason `currency`), metode bayar hanya `manual_transfer`. `paymentTermCode` (ASUMSI A-87) opsional di quote;
         bila dikirim harus aktif dan sesuai pasar.
+        Penawaran harga RFQ (ASUMSI A-106): `rfqOfferId` = putaran penawaran `accepted` milik customer; item dan harga satuan
+        diambil dari penawaran (`items` dari klien diabaikan dan boleh dihilangkan), moq dan promo tidak berlaku, stok hanya dicek
+        untuk produk berharga tetap yang tidak made_to_order (`items[].stockTracked`). Respons membawa `rfqOfferId`.
+        Setting `rfqOfferAllowVoucher` mati (ASUMSI A-110): voucher pada quote/checkout penawaran = 409 VOUCHER_INVALID reason `rfq_offer`.
+        Setting `allowMultiFactoryOrders` mati (ASUMSI A-107): item dari lebih dari satu pabrik asal = 422 MIXED_FACTORIES
+        (sesudah cek kategori, sebelum stok dan voucher). Keranjang FE boleh berisi beberapa kategori, tetapi setiap quote dikirim
+        per kelompok checkout (kategori, + pabrik bila setting itu mati).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/QuoteRequest' } } }
@@ -105,10 +112,11 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/QuoteResult' } } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: 'rfqOfferId milik customer lain atau tidak ada', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '409':
-          description: INSUFFICIENT_STOCK (meta.items[] { productSlug, requested, available }) atau VOUCHER_INVALID (meta.reason in not_found|inactive|expired|not_started|quota|per_user_limit|min_subtotal|scope|not_eligible|currency)
+          description: INSUFFICIENT_STOCK (meta.items[] { productSlug, requested, available }) atau VOUCHER_INVALID (meta.reason in not_found|inactive|expired|not_started|quota|per_user_limit|min_subtotal|scope|not_eligible|currency|rfq_offer); penawaran RFQ OFFER_NOT_ALLOWED (belum accepted atau sudah dipesan, meta.orderNumber) | OFFER_EXPIRED | OFFER_CURRENCY_MISMATCH
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-        '422': { description: 'VALIDATION_ERROR: produk tidak ada/unpublished/price_mode=quote/tanpa harga dalam mata uang customer (items.N.productSlug), qty < moq (items.N.qty), shippingRateId tidak berlaku, paymentMethodCode tidak aktif atau bukan manual_transfer untuk order USD, addressId bukan milik user, deliveryTermCode tidak ada/nonaktif/beda pasar atau tidak ada term aktif sama sekali, paymentTermCode tidak ada/nonaktif/beda pasar', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: 'VALIDATION_ERROR: produk tidak ada/unpublished/price_mode=quote/tanpa harga dalam mata uang customer (items.N.productSlug), qty < moq (items.N.qty), shippingRateId tidak berlaku, paymentMethodCode tidak aktif atau bukan manual_transfer untuk order USD, addressId bukan milik user, deliveryTermCode tidak ada/nonaktif/beda pasar atau tidak ada term aktif sama sekali, paymentTermCode tidak ada/nonaktif/beda pasar. MIXED_CATEGORIES (ASUMSI A-102): item dari lebih dari satu kategori produk; meta.categories[] { id, slug, name {id,en}, items[] { productSlug, name {id,en} } } urut kemunculan; diperiksa sebelum stok dan voucher. MIXED_FACTORIES (ASUMSI A-107, hanya bila setting allowMultiFactoryOrders mati): item dari lebih dari satu pabrik asal (factory_location_id, null = pabrik bawaan); meta.factories[] { id, code, name {id,en}, items[] { productSlug, name {id,en} } }; diperiksa sesudah MIXED_CATEGORIES', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   # ---------------------------------------------------------------- admin katalog (kontrak 11.3)
   /admin/categories:
@@ -649,11 +657,12 @@ components:
         sortOrder: { type: integer }
         isActive: { type: boolean }
         productCount: { type: integer, description: 'publik: produk published; admin: termasuk soft-deleted' }
+        invoicePrefix: { type: string, nullable: true, description: 'hanya respons /admin/*: prefix nomor invoice kategori (ASUMSI A-102); wajib diisi sejak 2026-11-30 (migrasi mengisi kategori lama), null hanya untuk baris lama yang belum dimigrasi' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     CategoryInput:
       type: object
-      required: [name]
+      required: [name, invoicePrefix]
       properties:
         slug: { type: string, maxLength: 120, description: dibuat dari name.id bila kosong }
         name: { $ref: '#/components/schemas/I18n' }
@@ -661,6 +670,7 @@ components:
         imageMediaId: { type: integer, nullable: true }
         sortOrder: { type: integer }
         isActive: { type: boolean }
+        invoicePrefix: { type: string, minLength: 1, maxLength: 40, pattern: '^[A-Za-z0-9/._ -]*$', example: RES, description: 'ASUMSI A-102: wajib di POST dan PUT (kosong, tidak dikirim, atau tanpa huruf/angka seperti " / " = 422). Awal nomor invoice order kategori ini ({prefix}/{urut per prefix per bulan}/{Romawi}/{tahun}); spasi dan / di ujung dibuang. Satu-satunya tempat prefix diatur (pengaturan checkout tidak lagi punya prefix umum)' }
     I18nList:
       type: object
       description: Daftar string per bahasa; input boleh string[] (dianggap id) — en kosong diisi dari id
@@ -830,8 +840,9 @@ components:
         createdAt: { type: string, format: date-time }
     QuoteRequest:
       type: object
-      required: [items]
+      description: 'items wajib kecuali rfqOfferId diisi (ASUMSI A-106)'
       properties:
+        rfqOfferId: { type: integer, nullable: true, description: 'ASUMSI A-106: id putaran penawaran harga RFQ berstatus accepted; item dan harga dari penawaran, items diabaikan' }
         items:
           type: array
           minItems: 1
@@ -871,6 +882,7 @@ components:
         isTaxable: { type: boolean }
         weightGram: { type: integer, description: berat × qty }
         available: { type: integer }
+        stockTracked: { type: boolean, description: 'ASUMSI A-106: false = baris penawaran RFQ tanpa stok (produk harga Penawaran atau made_to_order); selalu true untuk keranjang biasa' }
         factory: { allOf: [{ $ref: '#/components/schemas/FactoryBrief' }], nullable: true, description: 'pabrik asal item (ASUMSI A-90)' }
     ShippingRateQuote:
       type: object
@@ -895,6 +907,8 @@ components:
       properties:
         currency: { type: string, enum: [IDR, USD], description: 'dari pasar customer: export = USD' }
         items: { type: array, items: { $ref: '#/components/schemas/QuoteItem' } }
+        categoryId: { type: integer, description: 'ASUMSI A-102: satu kategori per order; disimpan di orders.category_id saat checkout' }
+        rfqOfferId: { type: integer, nullable: true, description: 'ASUMSI A-106: penawaran RFQ yang dipakai quote; null untuk keranjang biasa' }
         subtotal: { type: integer }
         discountTotal: { type: integer }
         voucher: { type: object, nullable: true, properties: { id: { type: integer }, code: { type: string }, type: { type: string, enum: [percent, fixed] }, value: { type: number } } }
@@ -944,6 +958,8 @@ components:
         priceIncludesTax: { type: boolean }
         uniqueCodeEnabled: { type: boolean, description: 'hanya order IDR' }
         autoCompleteDays: { type: integer }
+        allowMultiFactoryOrders: { type: boolean, description: 'ASUMSI A-107: false = FE memisah kelompok checkout per kategori + pabrik asal; server 422 MIXED_FACTORIES' }
+        rfqOfferAllowVoucher: { type: boolean, description: 'ASUMSI A-110: false = kolom voucher disembunyikan di checkout penawaran harga' }
         deliveryTerms: { type: array, items: { $ref: '#/components/schemas/DeliveryTerm' }, description: 'cara serah terima aktif pasar pengunjung, urut sortOrder (ASUMSI A-85, A-86)' }
         paymentTerms: { type: array, items: { $ref: '#/components/schemas/PaymentTerm' }, description: 'syarat pembayaran aktif pasar pengunjung (ASUMSI A-87); bawaan hanya untuk ekspor, jadi [] untuk tamu/lokal' }
         factories: { type: array, items: { $ref: '#/components/schemas/FactoryLocation' }, description: 'semua lokasi pabrik urut sortOrder (ASUMSI A-90); titik ambil Loco = pabrik asal item yang allowsPickup' }
@@ -1317,7 +1333,7 @@ components:
         sortOrder: { type: integer }
     CommerceSettings:
       type: object
-      description: 'Disimpan di tabel settings grup commerce (key commerce.<snake_case>, is_public=false); default config ikn.commerce.defaults'
+      description: 'Disimpan di tabel settings grup commerce (key commerce.<snake_case>, is_public=false); default config ikn.commerce.defaults. Sejak 2026-11-30 invoicePrefix tidak dikembalikan dan diabaikan bila dikirim (prefix invoice hanya di kategori produk, ASUMSI A-102; setting internal commerce.invoice_prefix tetap sebagai cadangan order tanpa kategori)'
       properties:
         paymentDueHours: { type: integer, minimum: 1, maximum: 720, example: 24 }
         uniqueCodeEnabled: { type: boolean, example: true }
@@ -1325,7 +1341,6 @@ components:
         priceIncludesTax: { type: boolean, example: true }
         autoCompleteDays: { type: integer, minimum: 0, maximum: 90, example: 7 }
         reminderHoursBeforeDue: { type: integer, minimum: 0, maximum: 168, example: 2 }
-        invoicePrefix: { type: string, maxLength: 40, example: PMS/X/INV/RA, description: 'nomor invoice = {prefix}/{urut per bulan}/{bulan Romawi}/{tahun}; huruf, angka, titik, strip, garis miring' }
         invoiceSignerName: { type: string, maxLength: 120, example: Amalia Nasution }
         invoiceSignerTitle: { type: string, maxLength: 120, example: SEVP Operation }
         invoiceCc: { type: string, maxLength: 120, example: 'ATU, File', description: 'tembusan, dipisah koma' }
@@ -1336,3 +1351,7 @@ components:
         freightQuoteMaxDays: { type: integer, minimum: 1, maximum: 365, example: 30, description: 'batas tunggu order awaiting_freight tanpa penawaran yang masih berlaku sebelum dibatalkan otomatis oleh orders:freight-expire (hari)' }
         installmentRemindBeforeDays: { type: integer, minimum: 0, maximum: 60, example: 3, description: 'ASUMSI A-97: orders:installment-remind mengingatkan sekali N hari sebelum termin lanjutan jatuh tempo; 0 = mati' }
         installmentRemindOverdueDays: { type: integer, minimum: 0, maximum: 60, example: 3, description: 'ASUMSI A-97: selama termin terlambat, pengingat tiap N hari sejak pengingat terakhir; 0 = mati' }
+        rfqOfferValidDays: { type: integer, minimum: 1, maximum: 90, example: 14, description: 'ASUMSI A-106: masa berlaku bawaan penawaran harga RFQ bila admin tidak mengisi validUntil (hari)' }
+        rfqOfferMaxDays: { type: integer, minimum: 1, maximum: 365, example: 60, description: 'ASUMSI A-106: validUntil penawaran harga RFQ paling lama N hari dari sekarang' }
+        rfqOfferAllowVoucher: { type: boolean, default: true, description: 'ASUMSI A-110: false = order dari penawaran harga RFQ tidak menerima voucher (409 VOUCHER_INVALID reason rfq_offer)' }
+        allowMultiFactoryOrders: { type: boolean, default: true, description: 'ASUMSI A-107: false = item satu order (keranjang, checkout, penawaran RFQ) wajib dari satu pabrik asal (422 MIXED_FACTORIES)' }

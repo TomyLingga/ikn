@@ -35,19 +35,26 @@ interface Customer {
 // Peta pelanggan per negara (2026-11-04, slide "Resiprene 35 Our Customer" klien): peta dunia bertitik + rute dari
 // Belawan, daftar pelanggan per kawasan, dan kartu pelanggan (logo bila ada) yang berjalan mendatar. Pelanggan dengan
 // titik sendiri mendapat pin + rute sendiri; tanpa titik, pelanggan ikut titik negaranya.
+// show_customers mati (bawaan sejak 2026-11-30, permintaan klien): tanpa nama pelanggan sama sekali. Satu pin + rute per
+// negara, daftar kawasan hanya berisi nama negara, kartu berjalan disembunyikan. API publik sudah membuang daftarnya;
+// penyaringan di sini menjaga pratinjau admin yang masih menerima data lengkap.
 export default function CustomerMapSection({ section }: { section: PageSection }) {
   const { lang } = useLang();
   const c = section.content as CustomerMapContent;
+  const showCustomers = c.show_customers === true;
   const items = asList<CustomerMapContent['items'][number]>(c.items)
     .map((item) => {
       type Raw = CustomerMapContent['items'][number]['customers'][number];
       const raw: unknown = item.customers;
       // Konten lama (sebelum migrasi) masih berupa teks dipisah koma.
       const list: Raw[] = typeof raw === 'string' ? raw.split(',').map((name) => ({ name })) : asList<Raw>(item.customers);
-      const customers: Customer[] = list
+      const all: Customer[] = list
         .map((cu) => ({ name: asText(cu.name).trim(), logo: cu.logo?.url || null, at: coord(cu.geo) }))
         .filter((cu) => cu.name);
-      return { region: REGIONS[asText(item.region)] ? asText(item.region) : 'asia', country: tr(item.country, lang), at: coord(item.geo), customers };
+      // Tanpa nama: negara tanpa titik sendiri memakai titik pelanggan pertama (sama dengan PageRenderer::publicContent).
+      const at = coord(item.geo) ?? (showCustomers ? null : (all.find((cu) => cu.at)?.at ?? null));
+      const customers = showCustomers ? all : [];
+      return { region: REGIONS[asText(item.region)] ? asText(item.region) : 'asia', country: tr(item.country, lang), at, customers };
     })
     .filter((item) => item.country && (item.at || item.customers.some((cu) => cu.at)));
   if (items.length === 0) return null;
@@ -72,7 +79,8 @@ export default function CustomerMapSection({ section }: { section: PageSection }
       size: 'sm',
     }));
     if (i.at && (rest.length > 0 || own.length === 0)) {
-      out.push({ key: i.country, ...i.at, color: mapColor(i.region), title: i.country, subtitle: rest.map((cu) => cu.name).join(', '), logo: null, size: 'md' });
+      const subtitle = showCustomers ? rest.map((cu) => cu.name).join(', ') : REGIONS[i.region]![lang];
+      out.push({ key: i.country, ...i.at, color: mapColor(i.region), title: i.country, subtitle, logo: null, size: 'md' });
     }
     return out;
   });
@@ -105,39 +113,51 @@ export default function CustomerMapSection({ section }: { section: PageSection }
                 <span style={{ background: mapColor(r) }} />
                 {REGIONS[r]![lang]}
               </h3>
-              <dl>
-                {items
-                  .filter((i) => i.region === r)
-                  .map((i) => (
-                    <div key={i.country}>
-                      <dt>{i.country}</dt>
-                      <dd>{i.customers.map((cu) => cu.name).join(', ')}</dd>
-                    </div>
-                  ))}
-              </dl>
+              {showCustomers ? (
+                <dl>
+                  {items
+                    .filter((i) => i.region === r)
+                    .map((i) => (
+                      <div key={i.country}>
+                        <dt>{i.country}</dt>
+                        <dd>{i.customers.map((cu) => cu.name).join(', ')}</dd>
+                      </div>
+                    ))}
+                </dl>
+              ) : (
+                <ul className="cmap-countries">
+                  {items
+                    .filter((i) => i.region === r)
+                    .map((i) => (
+                      <li key={i.country}>{i.country}</li>
+                    ))}
+                </ul>
+              )}
             </div>
           ))}
         </div>
       </div>
-      <div className="logo-marquee cmap-marquee" aria-hidden="true">
-        <div className="logo-marquee-row">
-          <div className="logo-marquee-track" style={{ animationDuration: `${Math.max(30, loop.length * 3)}s` }}>
-            {[...loop, ...loop].map((n, i) => (
-              <span key={i} className={`logo-card${n.logo ? '' : ' is-text'}`} data-dup={i >= cards.length ? '' : undefined}>
-                {n.logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={n.logo} alt="" loading="lazy" />
-                ) : (
-                  <span className="logo-card-word">{n.name}</span>
-                )}
-                <span className="logo-card-name" style={n.logo ? undefined : { color: color(n.region) }}>
-                  {n.logo ? `${n.name} · ${n.country}` : n.country}
+      {cards.length > 0 && (
+        <div className="logo-marquee cmap-marquee" aria-hidden="true">
+          <div className="logo-marquee-row">
+            <div className="logo-marquee-track" style={{ animationDuration: `${Math.max(30, loop.length * 3)}s` }}>
+              {[...loop, ...loop].map((n, i) => (
+                <span key={i} className={`logo-card${n.logo ? '' : ' is-text'}`} data-dup={i >= cards.length ? '' : undefined}>
+                  {n.logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={n.logo} alt="" loading="lazy" />
+                  ) : (
+                    <span className="logo-card-word">{n.name}</span>
+                  )}
+                  <span className="logo-card-name" style={n.logo ? undefined : { color: color(n.region) }}>
+                    {n.logo ? `${n.name} · ${n.country}` : n.country}
+                  </span>
                 </span>
-              </span>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -241,6 +241,12 @@ return [
             'bl_date' => 'B/L date',
             'confirm_on_board' => 'Once the goods arrive at the destination port, please confirm receipt on the order page.',
         ],
+        'signed_invoice' => [
+            'subject' => 'Signed invoice :invoice (order :number)',
+            'intro' => 'The signed scan of invoice :invoice for your order is ready. Download it from the order page under "Signed invoice".',
+            'intro_replaced' => 'We replaced the signed scan of invoice :invoice for your order with a new file. Download the latest version from the order page under "Signed invoice".',
+            'invoice_label' => 'Invoice number',
+        ],
         'proforma' => [
             'subject' => 'Proforma invoice :label for order :number',
             'intro' => 'Proforma invoice :label for your order has been issued. You can view and print it on the order page.',

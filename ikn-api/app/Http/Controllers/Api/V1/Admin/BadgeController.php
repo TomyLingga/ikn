@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Api\V1\ApiController;
+use App\Models\ContactMessage;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\QuoteRequest;
+use App\Models\SampleRequest;
 use App\Models\User;
 use App\Services\Auth\ModuleAccess;
 use App\Services\Chat\ChatService;
@@ -38,6 +41,17 @@ class BadgeController extends ApiController
                 ? User::customers()->where('status', User::STATUS_PENDING)->count()
                 : null,
             'chat' => $access->allows($user, 'chat') ? $chat->adminUnreadConversations() : null,
+            // RFQ yang menunggu tindakan admin (baru, atau diproses tanpa penawaran / setelah dibalas, ditolak,
+            // kedaluwarsa), sampel baru (ASUMSI A-100), dan pesan kontak baru.
+            'quoteRequests' => $access->allows($user, 'orders')
+                ? QuoteRequest::query()->needsAdminAction()->count()
+                : null,
+            'sampleRequests' => $access->allows($user, 'orders')
+                ? SampleRequest::whereIn('status', SampleRequest::BADGE_STATUSES)->count()
+                : null,
+            'contactMessages' => $access->allows($user, 'messages')
+                ? ContactMessage::where('status', ContactMessage::STATUS_NEW)->count()
+                : null,
         ]);
     }
 }

@@ -24,6 +24,10 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'info';
 // Nama ikon yang tersedia di komponen Icon.
 export type IconName =
   | 'refresh'
+  | 'logout'
+  | 'upload'
+  | 'paperclip'
+  | 'file'
   | 'ship'
   | 'plane'
   | 'edit'
@@ -131,6 +135,8 @@ export interface AuthUser {
   lastLoginAt?: string | null;
   approvedAt?: string | null;
   rejectionReason?: string | null;
+  /** Hanya customer: kata sandi diset admin dan wajib diganti sebelum memakai akun (ASUMSI A-108). */
+  mustChangePassword?: boolean;
   /** Hanya customer: pasar dan mata uang order (ASUMSI A-86). */
   market?: CustomerMarket;
   currency?: Currency;
@@ -279,6 +285,8 @@ export interface Category {
   sortOrder: number;
   isActive: boolean;
   productCount: number;
+  /** Prefix nomor invoice kategori (ASUMSI A-102, wajib sejak 2026-11-30), hanya dari API admin; null = kategori lama belum diisi. */
+  invoicePrefix?: string | null;
 }
 
 /** Media produk: foto atau video (ASUMSI A-72). `isThumbnail` = foto yang dipilih admin sebagai thumbnail. */
@@ -392,6 +400,12 @@ export interface CartItem {
   unitPrice: number | null;
   /** Mata uang `unitPrice` (item lama tanpa field ini dianggap IDR); disamakan dengan mata uang customer lewat quote. */
   currency: Currency;
+  /** Kategori produk saat ditambahkan (ASUMSI A-102: satu kategori per pesanan); item lama tanpa field ini = belum diketahui. */
+  category?: ProductCategoryRef | null;
+  /** `categoryId` dari POST /cart/quote terakhir; berubah = produk dipindah kategori, kategori item dimuat ulang. */
+  categoryId?: number;
+  /** Pabrik asal efektif saat ditambahkan (A-90); dipakai mengelompokkan keranjang bila order dua pabrik tidak diizinkan. */
+  factory?: FactoryBrief | null;
 }
 
 // ---- Quote (POST /cart/quote, bentuk BE-2) ----
@@ -545,6 +559,8 @@ export interface ProductDimensions {
 }
 
 export interface QuoteResult {
+  /** Kategori produk pesanan (ASUMSI A-102): satu kategori per pesanan. */
+  categoryId?: number | null;
   /** Mata uang seluruh angka quote (mengikuti pasar customer). */
   currency: Currency;
   items: QuoteItem[];
@@ -692,6 +708,10 @@ export interface CommerceConfig {
   priceIncludesTax: boolean;
   uniqueCodeEnabled: boolean;
   autoCompleteDays: number;
+  /** false = satu pesanan hanya dari satu pabrik asal (422 MIXED_FACTORIES); keranjang dikelompokkan per kategori + pabrik. */
+  allowMultiFactoryOrders?: boolean;
+  /** false = voucher tidak berlaku di checkout penawaran harga RFQ. */
+  rfqOfferAllowVoucher?: boolean;
   /** Cara serah terima aktif untuk pasar customer (kosong pada server lama = alur zona). */
   deliveryTerms?: DeliveryTerm[];
   /** Syarat pembayaran aktif pasar pengunjung (ASUMSI A-87); kosong untuk pasar lokal/tamu. */
@@ -749,6 +769,8 @@ export interface OrderItem {
 
 export interface OrderAttachment {
   id: number;
+  /** general = lampiran biasa (A-74); signed_invoice = scan invoice bertanda tangan (A-103). */
+  kind?: 'general' | 'signed_invoice';
   label: string | null;
   file: { mediaId: number; url: string; originalName: string; mime: string; size: number } | null;
   at: string;
@@ -1133,6 +1155,12 @@ export interface Order {
   /** Lampiran dari admin (faktur pajak, surat jalan; berkas privat lewat /files/{media}). */
   attachments?: OrderAttachment[];
   canAttach?: boolean;
+  /** Scan invoice bertanda tangan (ASUMSI A-103): satu per pesanan, null bila belum diunggah. */
+  signedInvoice?: OrderAttachment | null;
+  /** Kategori produk pesanan (ASUMSI A-102); null untuk pesanan lama campuran. */
+  category?: { id: number; slug: string; name: I18n } | null;
+  /** Pesanan dari penawaran harga RFQ (ASUMSI A-106); null untuk pesanan dari keranjang. */
+  rfqOffer?: { offerId: number | null; round: number | null; rfqNumber: string | null } | null;
   canCancel: boolean;
   canUploadProof: boolean;
   canChangePayment: boolean;
@@ -1289,6 +1317,20 @@ export interface ChatMessage {
   editableSeconds?: number;
   /** Diisi klien saat pesan diterima (lib chat `stampMessage`): tenggat edit/tarik menurut jam browser, ms. */
   editableUntil?: number;
+  /** Lampiran berkas (ASUMSI A-104): gambar atau PDF; null bila tanpa lampiran atau pesan ditarik. */
+  attachment?: ChatFileAttachment | null;
+}
+
+/** Lampiran pesan chat. `url` = GET /files/{media} (sesi) atau GET /chat/guest/files/{media}?token= (tamu). */
+export interface ChatFileAttachment {
+  mediaId: number;
+  url: string;
+  originalName: string;
+  mime: string;
+  size: number;
+  kind: 'image' | 'pdf';
+  width?: number | null;
+  height?: number | null;
 }
 
 /** Bagian bersama respons GET utas chat (customer, tamu, admin). */
@@ -1299,6 +1341,8 @@ export interface ChatThreadPage {
   changed?: ChatMessage[];
   /** Lama pengirim boleh mengedit/menarik pesannya, detik (`ikn.chat.edit_window_seconds`). */
   editWindowSeconds?: number;
+  /** Batas ukuran lampiran chat, KB (setting `chat.attachment_max_kb`, ASUMSI A-104). */
+  attachmentMaxKb?: number;
 }
 
 /** GET /customer/chat dan GET /chat/guest. */

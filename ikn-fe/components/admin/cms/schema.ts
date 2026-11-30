@@ -59,7 +59,8 @@ export function defaultValue(def: FieldDef): unknown {
     case 'list':
       return [];
     case 'boolean':
-      return false;
+      // Bawaan field (mis. customer_logos.show_logos = true); tanpa bawaan = false.
+      return def.default === true;
     case 'number':
       return null;
     case 'media':
@@ -80,6 +81,8 @@ function normalizeValue(def: FieldDef, value: unknown): unknown {
     case 'list':
       return Array.isArray(value) ? value.map((item) => normalizeContent(def.fields ?? {}, item)) : [];
     case 'boolean':
+      // Kunci belum ada (isi lama sebelum field ditambahkan) = bawaan field, sama dengan SectionRegistry::normalizeField.
+      if (value === undefined || value === null) return def.default === true;
       return value === true || value === 'true' || value === 1 || value === '1';
     case 'number': {
       if (typeof value === 'number') return value;

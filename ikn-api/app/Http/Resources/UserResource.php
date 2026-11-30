@@ -33,6 +33,8 @@ class UserResource extends JsonResource
 
             $data['approvedAt'] = optional($this->approved_at)->toApiString();
             $data['rejectionReason'] = $this->rejection_reason;
+            // ASUMSI A-108: true = FE mengarahkan ke /change-password; API ber-auth lain 403 PASSWORD_CHANGE_REQUIRED.
+            $data['mustChangePassword'] = (bool) $this->must_change_password;
             $data['market'] = $this->resource->market();
             $data['currency'] = $this->resource->currency();
             $data['profile'] = [

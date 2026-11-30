@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AdminCard } from '@/components/admin/AdminPage';
+import { AdminCard, type AdminCardCollapse } from '@/components/admin/AdminPage';
 import { firstError, type FieldErrors } from '@/components/admin/cms';
 import { useAuth } from '@/components/AuthProvider';
 import Icon from '@/components/Icon';
@@ -14,6 +14,8 @@ interface Props {
   value: MailSettings;
   onChange: (patch: Partial<MailSettings>) => void;
   errors: FieldErrors;
+  /** Dipakai Pengaturan Situs: kartu bisa dilipat. */
+  collapse?: AdminCardCollapse;
 }
 
 interface MailTestResult {
@@ -28,7 +30,7 @@ interface MailTestResult {
  * Kartu "Notifikasi email" di Pengaturan Situs (ASUMSI A-82): mode pengiriman, SMTP webmail klien, dan tombol
  * "Kirim email uji" yang memakai nilai form (belum disimpan) lewat POST /admin/site-settings/mail-test.
  */
-export default function MailSettingsCard({ value, onChange, errors }: Props) {
+export default function MailSettingsCard({ value, onChange, errors, collapse }: Props) {
   const { lang } = useLang();
   const { admin } = useAuth();
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
@@ -74,6 +76,7 @@ export default function MailSettingsCard({ value, onChange, errors }: Props) {
 
   return (
     <AdminCard
+      collapse={collapse}
       title={t('Notifikasi email', 'Email notifications')}
       desc={t(
         'Email otomatis ke customer dan admin: verifikasi akun, persetujuan/penolakan akun, reset password, pesanan baru, bukti bayar, pembayaran diterima/ditolak, pengiriman, dan pengingat bayar.',

@@ -70,6 +70,7 @@ class Order extends Model
         'shipment_details' => 'array',
         'destination_port' => 'array',
         'pending_payment_method' => 'array',
+        'rfq_offer_snapshot' => 'array',
         'unique_code' => 'integer',
         'price_includes_tax' => 'boolean',
         'payment_due_at' => 'datetime',
@@ -87,6 +88,12 @@ class Order extends Model
     public function user()
     {
         return $this->belongsTo(User::class)->withTrashed();
+    }
+
+    /** Kategori produk order (ASUMSI A-102): satu kategori per order, menentukan prefix nomor invoice. */
+    public function category()
+    {
+        return $this->belongsTo(Category::class);
     }
 
     public function items()
@@ -130,6 +137,27 @@ class Order extends Model
     public function proforma()
     {
         return $this->hasOne(OrderProforma::class);
+    }
+
+    /** Putaran penawaran harga RFQ yang menjadi sumber order ini (ASUMSI A-106); null untuk order dari keranjang. */
+    public function rfqOffer()
+    {
+        return $this->belongsTo(RfqOffer::class);
+    }
+
+    /** { offerId, round, rfqNumber } untuk tautan "Dari penawaran RFQ-..." di detail order; null untuk order keranjang. */
+    public function rfqOfferSummary(): ?array
+    {
+        $snapshot = is_array($this->rfq_offer_snapshot) ? $this->rfq_offer_snapshot : null;
+        if (! $this->rfq_offer_id && ! $snapshot) {
+            return null;
+        }
+
+        return [
+            'offerId' => $this->rfq_offer_id ?? ($snapshot['offerId'] ?? null),
+            'round' => isset($snapshot['round']) ? (int) $snapshot['round'] : null,
+            'rfqNumber' => $snapshot['rfqNumber'] ?? null,
+        ];
     }
 
     /** Penawaran ongkir CIF per putaran, terbaru dulu (ASUMSI A-89). */

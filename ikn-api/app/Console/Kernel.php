@@ -21,6 +21,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('orders:auto-complete')->dailyAt('01:00')->withoutOverlapping();
         // Penawaran ongkir CIF (ASUMSI A-89): kedaluwarsa penawaran + batas tunggu order awaiting_freight, tiap 15 menit.
         $schedule->command('orders:freight-expire')->everyFifteenMinutes()->withoutOverlapping();
+        // Penawaran harga RFQ (ASUMSI A-106): putaran proposed/accepted yang lewat masa berlaku, tiap 15 menit.
+        $schedule->command('rfq:offers-expire')->everyFifteenMinutes()->withoutOverlapping();
         // Termin pembayaran (ASUMSI A-97): pengingat termin yang mendekati jatuh tempo atau terlambat, harian.
         $schedule->command('orders:installment-remind')->dailyAt('09:00')->withoutOverlapping();
         // Kurs JISDOR (ASUMSI A-84): hari kerja tiap jam 10:00-17:00 WIB, upsert idempoten 35 hari ke belakang.

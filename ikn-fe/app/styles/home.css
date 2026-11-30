@@ -363,15 +363,93 @@
 }
 
 /* =====================================================================
-   9. SELANJUTNYA (link_cards, menggantikan blok pelanggan 2026-11-04): tiga kartu tautan bersudut kecil.
+   9. SELANJUTNYA (link_cards, menggantikan blok pelanggan 2026-11-04): tiga kartu tautan.
+   2026-11-30 (pemilik: kartu terbaca sebagai kotak info): seluruh kartu satu <a> dengan garis aksen coral di atas,
+   ubin ikon coral, dan tautan berbentuk pil berpanah bulat. Hover/fokus: kartu naik, garis aksen melebar penuh, pil
+   terisi coral, panah bergeser. Hanya section ini; link_cards di halaman lain tetap gaya .page-v2.
    ===================================================================== */
 .home-v2 [data-section-key='selanjutnya'] .link-cards { gap: clamp(14px, 1.8vw, 20px); }
-.home-v2 [data-section-key='selanjutnya'] .link-card { border-radius: var(--hv-radius); border-color: var(--hv-line); background: var(--hv-card); padding: 28px 26px; }
-.home-v2 [data-section-key='selanjutnya'] .link-card:hover { transform: none; box-shadow: none; border-color: var(--hv-blue); }
-.home-v2 [data-section-key='selanjutnya'] .link-card-icon { border-radius: 50%; background: var(--hv-bg-soft); color: var(--hv-blue); }
-.home-v2 [data-section-key='selanjutnya'] .link-card h3 { color: var(--hv-heading); font-weight: 650; }
+.home-v2 [data-section-key='selanjutnya'] .link-card {
+  position: relative;
+  overflow: hidden;
+  gap: 14px;
+  padding: 32px 26px 26px;
+  border-radius: 10px;
+  border-color: var(--hv-line-strong);
+  background: var(--hv-card);
+  cursor: pointer;
+  transition: transform 0.28s var(--ease), border-color 0.28s var(--ease), box-shadow 0.28s var(--ease), background-color 0.28s var(--ease);
+}
+.home-v2 [data-section-key='selanjutnya'] .link-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--tm-accent);
+  transform: scaleX(0.22);
+  transform-origin: left center;
+  transition: transform 0.4s var(--ease);
+}
+.home-v2 [data-section-key='selanjutnya'] .link-card:hover,
+.home-v2 [data-section-key='selanjutnya'] .link-card:focus-visible {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--tm-accent) 65%, transparent);
+  background: color-mix(in srgb, var(--tm-accent) 5%, var(--hv-card));
+  box-shadow: 0 20px 40px -22px color-mix(in srgb, var(--tm-ink) 55%, transparent);
+}
+.home-v2 [data-section-key='selanjutnya'] .link-card:hover::before,
+.home-v2 [data-section-key='selanjutnya'] .link-card:focus-visible::before { transform: scaleX(1); }
+.home-v2 [data-section-key='selanjutnya'] .link-card:focus-visible { outline: 3px solid var(--tm-accent); outline-offset: 3px; }
+.home-v2 [data-section-key='selanjutnya'] .link-card-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tm-accent) 15%, transparent);
+  color: var(--tm-accent-ink);
+}
+.home-v2 [data-section-key='selanjutnya'] .link-card-icon svg { color: inherit; }
+.home-v2 [data-section-key='selanjutnya'] .link-card h3 { color: var(--hv-heading); font-size: 1.15rem; font-weight: 650; }
 .home-v2 [data-section-key='selanjutnya'] .link-card p { color: var(--hv-text); }
-.home-v2 [data-section-key='selanjutnya'] .link-card-more { font-family: var(--font-sans); font-size: 0.9rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--hv-blue); }
+/* Pil ajakan: bingkai coral, teks --tm-accent-ink (kontras di latar terang), panah dalam bulatan coral. */
+.home-v2 [data-section-key='selanjutnya'] .link-card-more {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 7px 7px 7px 16px;
+  gap: 12px;
+  border: 1.5px solid var(--tm-accent);
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--tm-accent-ink);
+  transition: background-color 0.25s var(--ease), color 0.25s var(--ease);
+}
+.home-v2 [data-section-key='selanjutnya'] .link-card-more svg {
+  box-sizing: content-box;
+  width: 14px;
+  height: 14px;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--tm-accent);
+  color: var(--on-accent);
+  transition: transform 0.25s var(--ease), background-color 0.25s var(--ease), color 0.25s var(--ease);
+}
+.home-v2 [data-section-key='selanjutnya'] .link-card:hover .link-card-more,
+.home-v2 [data-section-key='selanjutnya'] .link-card:focus-visible .link-card-more { background: var(--tm-accent); color: var(--on-accent); }
+.home-v2 [data-section-key='selanjutnya'] .link-card:hover .link-card-more svg,
+.home-v2 [data-section-key='selanjutnya'] .link-card:focus-visible .link-card-more svg { transform: translateX(3px); background: var(--on-accent); color: var(--tm-accent); }
+@media (prefers-reduced-motion: reduce) {
+  .home-v2 [data-section-key='selanjutnya'] .link-card,
+  .home-v2 [data-section-key='selanjutnya'] .link-card::before,
+  .home-v2 [data-section-key='selanjutnya'] .link-card-more,
+  .home-v2 [data-section-key='selanjutnya'] .link-card-more svg { transition: none; }
+  .home-v2 [data-section-key='selanjutnya'] .link-card:hover,
+  .home-v2 [data-section-key='selanjutnya'] .link-card:focus-visible,
+  .home-v2 [data-section-key='selanjutnya'] .link-card:hover .link-card-more svg,
+  .home-v2 [data-section-key='selanjutnya'] .link-card:focus-visible .link-card-more svg { transform: none; }
+}
 .home-v2 [data-section-key='selanjutnya'] .link-cards-heading { color: var(--hv-heading); }
 .home-v2 [data-section-key='selanjutnya'] .label { color: var(--hv-blue); }
 .home-v2 [data-section-key='selanjutnya'] .label::before { content: ''; width: 28px; height: 2px; background: var(--hv-sky); }

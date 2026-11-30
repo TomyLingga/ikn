@@ -3,6 +3,7 @@ import CustomerShell from '@/components/customer/CustomerShell';
 import { SiteProvider } from '@/components/SiteProvider';
 import { fetchSite } from '@/lib/server-data';
 import '@/app/styles/commerce.css';
+import '@/app/styles/requests.css';
 import '@/app/styles/portal.css';
 
 export const metadata = {

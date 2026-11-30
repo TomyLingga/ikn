@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 // Angka yang "berjalan naik" dari 0 ke nilai akhir saat pertama terlihat di layar (easing ease-out), lalu
 // beranimasi singkat ke nilai baru bila prop berubah (mis. ganti periode dashboard). Render awal = nilai akhir
@@ -138,8 +138,11 @@ export default function CountUp({ value, text, format, duration = 1400, delay = 
     };
   }, [target, text, animatable, duration, delay]);
 
+  // --count-chars = panjang teks nilai akhir: kartu KPI admin mengecilkan angka sesuai lebar kartu (container query)
+  // tanpa ikut berubah selama animasi berjalan (lihat lapisan "KPI pas kartu" di app/styles/admin.css).
+  const style = { fontVariantNumeric: 'tabular-nums', '--count-chars': Math.max(1, fmtRef.current(target).length) } as CSSProperties;
   return (
-    <span ref={ref} className={className} style={{ fontVariantNumeric: 'tabular-nums' }}>
+    <span ref={ref} className={className} style={style} data-count="">
       {display}
     </span>
   );

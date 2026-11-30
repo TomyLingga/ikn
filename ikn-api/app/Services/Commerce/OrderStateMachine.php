@@ -129,13 +129,16 @@ class OrderStateMachine
 
                 case Order::STATUS_PAID:
                     foreach ($locked->items as $item) {
+                        if (! $item->tracksStock()) {
+                            continue; // baris penawaran RFQ tanpa stok (ASUMSI A-106)
+                        }
                         $product = $this->productOf($item);
                         $this->ledger->commit($product, $item->qty, $locked, $actor);
                     }
                     $this->vouchers->commit($locked->id);
                     $locked->paid_at = $meta['paidAt'] ?? $now;
                     if (! $locked->invoice_number) {
-                        $locked->invoice_number = $this->invoices->next($locked->paid_at);
+                        $locked->invoice_number = $this->invoices->forOrder($locked, $locked->paid_at); // prefix per kategori (A-102)
                     }
                     $note = $note ?? __('commerce.note.'.($actorType === OrderStatusHistory::ACTOR_WEBHOOK ? 'gateway_paid' : 'accepted'), [], $locale);
                     break;
@@ -152,6 +155,9 @@ class OrderStateMachine
                     if ($wasPaid) {
                         // Stok sudah di-commit: kembalikan lewat adjust (+qty) dengan kunci idempoten, bukan release.
                         foreach ($locked->items as $item) {
+                            if (! $item->tracksStock()) {
+                                continue;
+                            }
                             $this->ledger->adjust(
                                 $this->productOf($item),
                                 $item->qty,
@@ -344,7 +350,9 @@ class OrderStateMachine
     private function releaseReservations(Order $order, ?User $actor): void
     {
         foreach ($order->items as $item) {
-            $this->ledger->release($this->productOf($item), $item->qty, $order, $actor);
+            if ($item->tracksStock()) {
+                $this->ledger->release($this->productOf($item), $item->qty, $order, $actor);
+            }
         }
         $this->vouchers->release($order->id);
     }

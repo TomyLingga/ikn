@@ -220,6 +220,7 @@ async function request(path: string, options: ApiOptions, retried = false, track
       csrfReady = false;
       return request(path, options, true, tracker);
     }
+    if (res.status === 403 && payload.code === 'PASSWORD_CHANGE_REQUIRED') redirectToPasswordChange();
     throw new ApiError(
       res.status,
       payload.message || statusMessage(res.status),
@@ -232,6 +233,16 @@ async function request(path: string, options: ApiOptions, retried = false, track
   if (method !== 'GET' && cleanPath(path).startsWith('/admin/') && !cleanPath(path).startsWith('/admin/chats')) flushPublicCache();
 
   return payload;
+}
+
+export const PASSWORD_CHANGE_PATH = '/change-password';
+
+// ASUMSI A-108: customer yang kata sandinya diset admin dengan kewajiban ganti mendapat 403 PASSWORD_CHANGE_REQUIRED
+// dari semua API ber-auth; arahkan ke halaman ganti kata sandi lalu kembali ke halaman asal (?next=).
+function redirectToPasswordChange(): void {
+  if (typeof window === 'undefined' || window.location.pathname === PASSWORD_CHANGE_PATH) return;
+  const next = `${window.location.pathname}${window.location.search}`;
+  window.location.assign(`${PASSWORD_CHANGE_PATH}?next=${encodeURIComponent(next)}`);
 }
 
 // Aksi tulis admin mengubah konten publik: kosongkan cache konten server Next (app/cache/flush, lib/server-data.ts)

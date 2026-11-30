@@ -37,6 +37,8 @@ Route::prefix('chat/guest')->group(function () {
     Route::put('messages/{message}', [GuestChatController::class, 'update'])->where('message', '[0-9]+')->middleware('throttle:30,1,chat-edit');
     Route::post('messages/{message}/retract', [GuestChatController::class, 'retract'])->where('message', '[0-9]+')->middleware('throttle:30,1,chat-edit');
     Route::post('read', [GuestChatController::class, 'read']);
+    // Lampiran percakapan tamu (ASUMSI A-104): token di query, tanpa sesi.
+    Route::get('files/{media}', [GuestChatController::class, 'file'])->where('media', '[0-9]+')->middleware('throttle:120,1');
 });
 
 // Admin: tanpa middleware audit (pesan chat adalah catatannya sendiri; badge hanya baca).

@@ -64,6 +64,10 @@ class CategoryController extends ApiController
         if (array_key_exists('sortOrder', $data)) {
             $attributes['sort_order'] = (int) ($data['sortOrder'] ?? 0);
         }
+        if (array_key_exists('invoicePrefix', $data)) {
+            $prefix = trim((string) ($data['invoicePrefix'] ?? ''), '/ ');
+            $attributes['invoice_prefix'] = $prefix === '' ? null : $prefix;
+        }
         if (array_key_exists('isActive', $data)) {
             $attributes['is_active'] = (bool) $data['isActive'];
         }

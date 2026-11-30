@@ -231,6 +231,8 @@ export interface SiteSettings {
   mail?: MailSettings;
   /** Penyedia tile peta (ASUMSI A-98); hanya ada pada respons admin. Publik membaca GET /geo/map-config. */
   maps?: import('@/lib/map-tiles').MapSettings;
+  /** Live chat (ASUMSI A-104); hanya ada pada respons admin. Publik membaca batasnya lewat GET /upload-limits (chatKb). */
+  chat?: { attachment_max_kb: number };
 }
 
 export interface SiteData {
@@ -349,6 +351,11 @@ export interface ContactMessageData {
   message: string;
   meta: Record<string, unknown> | null;
   readAt: string | null;
+  /** Status tindak lanjut (ASUMSI A-100): new | in_progress | done. */
+  status: 'new' | 'in_progress' | 'done';
+  statusNote: string | null;
+  statusChangedAt: string | null;
+  statusChangedBy: { id: number; name: string } | null;
   createdAt: string | null;
 }
 
@@ -394,7 +401,7 @@ export interface FieldDef {
   /** Nilai minimum (number); min + max pada number = slider. */
   min?: number;
   options?: Record<string, string>;
-  default?: string | number;
+  default?: string | number | boolean;
   accept?: 'image' | 'document' | 'video' | 'visual'; // visual = gambar + video
   fields?: Record<string, FieldDef>;
   max_items?: number;

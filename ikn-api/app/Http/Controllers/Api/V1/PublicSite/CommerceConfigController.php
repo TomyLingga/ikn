@@ -46,6 +46,10 @@ class CommerceConfigController extends ApiController
             'priceIncludesTax' => $api['priceIncludesTax'],
             'uniqueCodeEnabled' => $api['uniqueCodeEnabled'],
             'autoCompleteDays' => $api['autoCompleteDays'],
+            // Mati = satu pesanan hanya dari satu pabrik asal; FE mengelompokkan keranjang per kategori + pabrik.
+            'allowMultiFactoryOrders' => $api['allowMultiFactoryOrders'],
+            // Mati = kolom voucher disembunyikan di checkout penawaran harga.
+            'rfqOfferAllowVoucher' => $api['rfqOfferAllowVoucher'],
             // Cara serah terima aktif pasar pengunjung (ASUMSI A-85, A-86).
             'deliveryTerms' => DeliveryTerm::active()->forMarket($market)->orderBy('sort_order')->orderBy('id')->get()
                 ->map(fn (DeliveryTerm $term) => $term->toPublicArray())->values()->all(),

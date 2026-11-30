@@ -159,7 +159,7 @@ class CommerceDemoSeeder extends Seeder
         // Voucher ONGKIRGRATIS (kategori Resiprene) terpakai.
         $this->completedOrder($month(5, 11, 9), [['resiprene-35', 80]], 'JNE Trucking', 'JNT2026051100', [], ['voucher' => 'ONGKIRGRATIS']);
         $this->completedOrder($month(4, 25, 15), [['sepatu-boots', 30]], 'SiCepat Cargo', 'SC2026062500');
-        $this->completedOrder($month(3, 8, 10), [['resiprene-35', 50], ['rubber-ring', 100]], 'JNE Trucking', 'JNT2026070800');
+        $this->completedOrder($month(3, 8, 10), [['rubber-ring', 100], ['sarung-egrek', 20]], 'JNE Trucking', 'JNT2026070800');
         $this->completedOrder($month(2, 16, 11), [['sarung-egrek', 40]], 'JNE Reguler', 'JNE2026081600');
     }
 
@@ -199,7 +199,7 @@ class CommerceDemoSeeder extends Seeder
         $this->at($refund->created_at->copy()->addDay()->setTime(9, 50), fn () => $this->sm->transition($refund, Order::STATUS_CANCELLED, $this->salesAdmin, ['reason' => 'Stok bahan baku batch ini belum tersedia; dana telah dikembalikan ke rekening customer.']));
 
         // Dikirim (6 hari lalu) + catatan perjalanan kiriman (ASUMSI A-70).
-        $shipped = $this->paidOrder($now->copy()->subDays(6)->setTime(11, 20), [['resiprene-35', 30], ['acting-rubber', 2]]);
+        $shipped = $this->paidOrder($now->copy()->subDays(6)->setTime(11, 20), [['resiprene-35', 30]]);
         $this->at($shipped->created_at->copy()->addDay()->setTime(8, 30), fn () => $this->sm->transition($shipped, Order::STATUS_PROCESSING, $this->salesAdmin, ['note' => 'Disiapkan gudang Medan']));
         $this->at($shipped->created_at->copy()->addDays(2)->setTime(15, 0), fn () => $this->sm->transition($shipped, Order::STATUS_SHIPPED, $this->salesAdmin, ['courier' => 'JNE Trucking', 'trackingNumber' => 'JNT2026093001']));
         $this->trackingNote($shipped, $shipped->created_at->copy()->addDays(3)->setTime(9, 10), 'Pesanan berangkat dari gudang Medan');
@@ -338,8 +338,10 @@ class CommerceDemoSeeder extends Seeder
             $this->at($picked->created_at->copy()->addDays(2)->setTime(9, 30), fn () => $this->sm->transition($picked, Order::STATUS_SHIPPED, $this->salesAdmin));
             $this->at($picked->created_at->copy()->addDays(3)->setTime(11, 15), fn () => $this->sm->transition($picked, Order::STATUS_DELIVERED, $this->salesAdmin));
 
-            // Loco DUA PABRIK, dibayar dan sedang disiapkan (dua titik ambil: Sei Bamban + Tanjung Morawa).
-            $twoPoints = $this->paidOrder($now->copy()->subDays(1)->setTime(13, 0), [['resiprene-35', 50], ['sarung-egrek', 30]], ['term' => 'loco', 'note' => 'Resiprene diambil di Sei Bamban, sarung egrek di Tanjung Morawa.']);
+            // Loco dibayar dan sedang disiapkan. Satu kategori per order (ASUMSI A-102) dan pabrik asal mengikuti
+            // kategori, jadi order demo tidak lagi punya dua titik ambil; logika multi-titik tetap ada untuk kategori
+            // yang produknya tersebar di dua pabrik.
+            $twoPoints = $this->paidOrder($now->copy()->subDays(1)->setTime(13, 0), [['sarung-egrek', 30], ['rubber-ring', 20]], ['term' => 'loco', 'note' => 'Sarung egrek dan rubber ring diambil di Tanjung Morawa.']);
             $this->at($twoPoints->created_at->copy()->addHours(4), fn () => $this->sm->transition($twoPoints, Order::STATUS_PROCESSING, $this->salesAdmin));
 
             // Loco MENUNGGU PEMBAYARAN (30 menit lalu).
@@ -354,8 +356,8 @@ class CommerceDemoSeeder extends Seeder
             $this->at($late->created_at->copy()->addHours(25), fn () => $this->payments->expire($late));
         }
 
-        // Franco DUA PABRIK ASAL (ongkir dihitung per pabrik), dibayar dan diproses.
-        $twoOrigins = $this->paidOrder($now->copy()->subDays(2)->setTime(9, 0), [['resiprene-35', 25], ['rubber-ring', 30]], ['note' => 'Satu alamat, dua pabrik asal.']);
+        // Franco dua produk satu kategori (satu pabrik asal, ASUMSI A-102), dibayar dan diproses.
+        $twoOrigins = $this->paidOrder($now->copy()->subDays(2)->setTime(9, 0), [['rubber-ring', 30], ['sarung-egrek', 10]], ['note' => 'Kirim bersama ke gudang kebun.']);
         $this->at($twoOrigins->created_at->copy()->addHours(6), fn () => $this->sm->transition($twoOrigins, Order::STATUS_PROCESSING, $this->salesAdmin));
 
         // QRIS LUNAS sampai selesai (12 hari lalu).

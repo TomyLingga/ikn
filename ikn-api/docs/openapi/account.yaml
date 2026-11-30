@@ -255,6 +255,32 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/OkWithMessage' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /customer/password/required-change:
+    put:
+      tags: [customer]
+      summary: 'Ganti kata sandi wajib setelah admin menyetelnya (ASUMSI A-108)'
+      description: >-
+        Hanya berlaku selama user.mustChangePassword = true (selain itu 409 PASSWORD_CHANGE_NOT_REQUIRED). Tidak meminta
+        kata sandi saat ini karena customer baru saja login dengan kata sandi dari admin (remember me sudah dicabut).
+        Kata sandi baru wajib berbeda dari kata sandi yang sedang berlaku (422 pada field password). Selama flag aktif,
+        semua rute ber-auth menjawab 403 PASSWORD_CHANGE_REQUIRED kecuali rute ini, PUT /customer/profile/password,
+        GET /auth/me, dan POST /auth/logout. Mengganti lewat /customer/profile/password atau tautan reset juga mematikan flag.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, passwordConfirmation]
+              properties:
+                password: { type: string, format: password, minLength: 8, maxLength: 200 }
+                passwordConfirmation: { type: string, format: password }
+      responses:
+        '200': { $ref: '#/components/responses/UserSession' }
+        '409': { description: 'PASSWORD_CHANGE_NOT_REQUIRED', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooMany' }
   /customer/addresses:
     get:
       tags: [customer]
@@ -388,6 +414,83 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'CUSTOMER_HAS_OPEN_ORDERS (meta.openOrders = jumlah order berjalan)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /admin/customers/{customer}/password-reset-link:
+    post:
+      tags: [admin-customers]
+      summary: 'Kirim tautan atur ulang kata sandi ke email customer (ASUMSI A-108)'
+      description: >-
+        Memakai Password broker yang sama dengan POST /auth/password/forgot (tabel password_resets, berlaku
+        auth.passwords.users.expire menit) dengan email ResetPassword varian admin. Semua status customer boleh,
+        kata sandi lama tetap berlaku sampai customer menyimpan kata sandi baru. Bukan untuk akun admin (404).
+        Throttle admin-customer-password (5 per 10 menit per admin+customer, 30 per jam per admin); broker juga menolak
+        tautan baru dalam 60 detik sejak tautan terakhir (429 TOO_MANY_REQUESTS). Dicatat di audit log.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: customer, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: '{ data: { ok, sentTo, expiresInMinutes }, message }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      ok: { type: boolean }
+                      sentTo: { type: string, format: email }
+                      expiresInMinutes: { type: integer, example: 60 }
+                  message: { type: string }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /admin/customers/{customer}/password:
+    put:
+      tags: [admin-customers]
+      summary: 'Set kata sandi baru customer oleh admin (ASUMSI A-108)'
+      description: >-
+        Aturan sama dengan registrasi (min 8, huruf besar, huruf kecil, angka, konfirmasi). Setelah tersimpan: semua sesi
+        web customer (tabel sessions), token Sanctum, dan remember me dicabut, tautan reset yang masih berlaku dihapus,
+        lalu customer menerima email PasswordChangedByAdmin (tanpa kata sandi). Kata sandi tidak pernah ada di respons,
+        email, log, atau audit log. Bukan untuk akun admin (404). Throttle admin-customer-password.
+        requireChange (bawaan true) menyalakan users.must_change_password: customer tetap bisa login, tetapi API ber-auth
+        lain menjawab 403 PASSWORD_CHANGE_REQUIRED sampai ia membuat kata sandi sendiri (PUT /customer/password/required-change);
+        email pemberitahuan menyebut kewajiban itu.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: customer, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, passwordConfirmation]
+              properties:
+                password: { type: string, format: password, minLength: 8, maxLength: 200 }
+                passwordConfirmation: { type: string, format: password }
+                requireChange: { type: boolean, default: true, description: 'wajibkan customer mengganti kata sandi saat masuk berikutnya' }
+      responses:
+        '200':
+          description: '{ data: { ok, sessionsRevoked, tokensRevoked, mustChangePassword }, message }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      ok: { type: boolean }
+                      sessionsRevoked: { type: integer }
+                      tokensRevoked: { type: integer }
+                      mustChangePassword: { type: boolean }
+                  message: { type: string }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooMany' }
 
 components:
   responses:

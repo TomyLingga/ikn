@@ -52,6 +52,10 @@ class OrderResource extends JsonResource
             'id' => $order->id,
             'number' => $order->number,
             'invoiceNumber' => $order->invoice_number,
+            // Kategori produk order (ASUMSI A-102): menentukan prefix nomor invoice; null untuk order lama campuran.
+            'category' => $order->category ? $order->category->toSummary() : null,
+            // Order dari penawaran harga RFQ (ASUMSI A-106): { offerId, round, rfqNumber }; null untuk order keranjang.
+            'rfqOffer' => $order->rfqOfferSummary(),
             'date' => optional($order->created_at)->toApiString(),
             'status' => $order->status,
             'paymentStatus' => $order->payment_status,
@@ -142,8 +146,11 @@ class OrderResource extends JsonResource
             // Catatan perjalanan dari admin di antara "Dikirim" dan "Diterima" (ASUMSI A-70).
             'trackingUpdates' => $order->trackingUpdates->map(fn ($u) => $u->toSummary())->values()->all(),
             // Lampiran admin (ASUMSI A-74); berkas privat, diunduh lewat GET /files/{media}.
-            'attachments' => $order->attachments->map(fn ($a) => $a->toSummary())->values()->all(),
+            'attachments' => $order->attachments->where('kind', '!=', \App\Models\OrderAttachment::KIND_SIGNED_INVOICE)->map(fn ($a) => $a->toSummary())->values()->all(),
             'canAttach' => in_array($order->status, Order::PAID_STATUSES, true),
+            // Scan invoice bertanda tangan (ASUMSI A-103): satu per order, null bila belum diunggah. Diunggah lewat
+            // POST /admin/orders/{n}/attachments kind=signed_invoice (canAttach), diunduh lewat GET /files/{media}.
+            'signedInvoice' => optional($order->attachments->firstWhere('kind', \App\Models\OrderAttachment::KIND_SIGNED_INVOICE))->toSummary(),
             // Proforma invoice yang bisa diedit admin (ASUMSI A-88): nomor PI/{order} tetap + revisi; null sebelum pertama disimpan.
             'proforma' => $order->proforma ? $order->proforma->setRelation('order', $order)->toSummary() : null,
             'canEditProforma' => $order->canEditProforma(),
@@ -186,7 +193,7 @@ class OrderResource extends JsonResource
     public static function eager(): array
     {
         return [
-            'items', 'reviews', 'histories.actor', 'trackingUpdates.author', 'attachments.media', 'attachments.author', 'proforma.editor', 'freightQuotes.creator',
+            'items', 'category', 'reviews', 'histories.actor', 'trackingUpdates.author', 'attachments.media', 'attachments.author', 'proforma.editor', 'freightQuotes.creator',
             'payments.paymentMethod', 'payments.bankAccount', 'payments.proof', 'payments.verifier', 'payments.installment', 'installments',
         ];
     }

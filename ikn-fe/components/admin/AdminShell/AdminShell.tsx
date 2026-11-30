@@ -19,6 +19,7 @@ import { ADMIN_BADGES_EVENT } from '@/lib/admin';
 import type { IconName } from '@/lib/types';
 import styles from './AdminShell.module.css';
 import { openFile } from '@/components/FileViewer';
+import { confirmDialog } from '@/components/ConfirmDialog';
 
 const roleLabels: Record<'super_admin' | 'admin', Record<'id' | 'en', string>> = {
   super_admin: { id: 'Super Admin', en: 'Super Admin' },
@@ -28,6 +29,8 @@ const roleLabels: Record<'super_admin' | 'admin', Record<'id' | 'en', string>> =
 // Menu href → backend module code (GET /admin/permissions/self → modules[]).
 const moduleByHref: Record<string, string> = {
   '/admin/orders': 'orders',
+  '/admin/quote-requests': 'orders',
+  '/admin/sample-requests': 'orders',
   '/admin/payments': 'payments',
   '/admin/products': 'products',
   '/admin/product-categories': 'categories',
@@ -103,6 +106,8 @@ const navSections: NavSection[] = [
         icon: 'orders',
         items: [
           { href: '/admin/orders', label: { id: 'Order', en: 'Orders' } },
+          { href: '/admin/quote-requests', label: { id: 'Permintaan Penawaran', en: 'Quote Requests' } },
+          { href: '/admin/sample-requests', label: { id: 'Permintaan Sampel', en: 'Sample Requests' } },
           { href: '/admin/payments', label: { id: 'Pembayaran', en: 'Payments' } },
           { href: '/admin/customers', label: { id: 'Customer', en: 'Customers' } },
           { href: '/admin/chat', label: { id: 'Live Chat', en: 'Live Chat' } },
@@ -273,12 +278,15 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      const result = await api<{ notifications?: number; orders?: number | null; payments: number | null; customers: number | null; chat: number | null }>('/admin/badges');
+      const result = await api<{ notifications?: number; orders?: number | null; payments: number | null; customers: number | null; chat: number | null; quoteRequests?: number | null; sampleRequests?: number | null; contactMessages?: number | null }>('/admin/badges');
       setBadges({
         '/admin/orders': result.orders ?? 0,
         '/admin/payments': result.payments ?? 0,
         '/admin/customers': result.customers ?? 0,
         '/admin/chat': result.chat ?? 0,
+        '/admin/quote-requests': result.quoteRequests ?? 0,
+        '/admin/sample-requests': result.sampleRequests ?? 0,
+        '/admin/contact-messages': result.contactMessages ?? 0,
       });
       setNotifications(result.notifications ?? 0);
     } catch {
@@ -369,6 +377,15 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   };
 
   const handleLogout = async () => {
+    const en = lang === 'en';
+    const ok = await confirmDialog({
+      title: en ? 'Log out of the admin panel?' : 'Keluar dari panel admin?',
+      message: en ? 'You will need to log in again to open the admin panel.' : 'Anda perlu login lagi untuk membuka panel admin.',
+      confirmLabel: en ? 'Yes, log out' : 'Ya, keluar',
+      cancelLabel: en ? 'Cancel' : 'Batal',
+      tone: 'danger',
+    });
+    if (!ok) return;
     await logoutAdmin();
     router.replace('/admin/login');
   };
@@ -526,14 +543,18 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
-        <button
-          type="button"
-          className={styles.logout}
-          onClick={() => void handleLogout()}
-          title={collapsed && !isMobile ? (lang === 'en' ? 'Logout' : 'Keluar') : undefined}
-        >
-          <Icon name="arrow" size={16} /> <span>{lang === 'en' ? 'Logout' : 'Keluar'}</span>
-        </button>
+        <div className={styles.sidebarFoot}>
+          <button
+            type="button"
+            className={styles.logout}
+            onClick={() => void handleLogout()}
+            aria-label={lang === 'en' ? 'Log out' : 'Keluar'}
+            title={collapsed && !isMobile ? (lang === 'en' ? 'Log out' : 'Keluar') : undefined}
+          >
+            <Icon name="logout" size={18} />
+            <span>{lang === 'en' ? 'Log out' : 'Keluar'}</span>
+          </button>
+        </div>
       </aside>
 
       {/* MAIN CONTENT AREA */}

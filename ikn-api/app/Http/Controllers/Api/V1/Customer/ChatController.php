@@ -48,9 +48,10 @@ class ChatController extends ApiController
         $user = $request->user();
         $data = $request->validated();
         $context = $this->chat->resolveContext($user, $data['context'] ?? null);
+        $attachment = $request->hasFile('file') ? $this->chat->storeAttachment($request->file('file'), $user) : null;
 
         $conversation = $this->chat->conversationFor($user);
-        $message = $this->chat->send($conversation, $user, ChatMessage::ROLE_CUSTOMER, $data['body'], $context);
+        $message = $this->chat->send($conversation, $user, ChatMessage::ROLE_CUSTOMER, (string) ($data['body'] ?? ''), $context, $attachment);
 
         return $this->created([
             'conversation' => $this->chat->presentForCustomer($conversation->fresh()),

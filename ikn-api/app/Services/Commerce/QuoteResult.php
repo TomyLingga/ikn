@@ -27,6 +27,12 @@ final class QuoteResult
     /** @var array<int, array> */
     public array $items = [];
 
+    /** Kategori produk order (ASUMSI A-102): satu kategori per order, disimpan di orders.category_id saat checkout. */
+    public ?int $categoryId = null;
+
+    /** Penawaran harga RFQ yang diterima (ASUMSI A-106) bila quote/checkout memakai harga terkunci; null untuk keranjang biasa. */
+    public ?int $rfqOfferId = null;
+
     /** Cara serah terima yang dipakai (ASUMSI A-85); null bila pemanggil memakai jalur zona lama. */
     public ?DeliveryTerm $deliveryTerm = null;
 
@@ -130,6 +136,8 @@ final class QuoteResult
         return [
             'currency' => $this->currency,
             'items' => array_map(fn (array $item) => self::itemToArray($item), $this->items),
+            'categoryId' => $this->categoryId,
+            'rfqOfferId' => $this->rfqOfferId,
             'subtotal' => $this->subtotal,
             'discountTotal' => $this->discountTotal,
             'voucher' => $this->voucher ? $this->voucher->toSummary() : null,

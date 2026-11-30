@@ -52,7 +52,7 @@ return [
         // Video pendek untuk kepala halaman (slideshow); disajikan langsung dari disk public.
         'video_max_kb' => 102400, // 100 MB (permintaan pemilik 2026-10-03)
         'video_mimes' => ['video/mp4', 'video/webm'],
-        'collections' => ['general', 'hero', 'gallery', 'news', 'certificates', 'brochures', 'logos', 'documents', 'wbs', 'help-guide', 'products', 'categories', 'qris', 'payment-proofs', 'order-attachments'],
+        'collections' => ['general', 'hero', 'gallery', 'news', 'certificates', 'brochures', 'logos', 'documents', 'wbs', 'help-guide', 'products', 'categories', 'qris', 'payment-proofs', 'order-attachments', 'chat-attachments'],
     ],
 
     // ---- Commerce (phase e-commerce) ----
@@ -89,6 +89,12 @@ return [
             // Penawaran ongkir CIF (ASUMSI A-89): penawaran admin berlaku 7 hari; order tanpa kesepakatan 30 hari dibatalkan otomatis.
             'freight_quote_valid_days' => 7,
             'freight_quote_max_days' => 30,
+            // Penawaran harga RFQ (ASUMSI A-106): berlaku 14 hari bila admin tidak mengisi tanggal, paling lama 60 hari.
+            'rfq_offer_valid_days' => 14,
+            'rfq_offer_max_days' => 60,
+            // 2026-11-30: voucher di order penawaran dan order dari dua pabrik tetap boleh secara bawaan (perilaku lama).
+            'rfq_offer_allow_voucher' => true,
+            'allow_multi_factory_orders' => true,
             // Termin pembayaran (ASUMSI A-97): pengingat 3 hari sebelum jatuh tempo, lalu tiap 3 hari selama terlambat.
             'installment_remind_before_days' => 3,
             'installment_remind_overdue_days' => 3,
@@ -167,6 +173,17 @@ return [
     // Live chat (ASUMSI A-99): lama pengirim boleh mengedit atau menarik pesannya sendiri, dalam detik. 0 = dimatikan.
     'chat' => [
         'edit_window_seconds' => (int) env('CHAT_EDIT_WINDOW_SECONDS', 60),
+        // Lampiran chat (ASUMSI A-104): satu berkas per pesan. Batas ukuran = setting chat.attachment_max_kb (Pengaturan
+        // Situs); nilai ini cadangan bila setting belum pernah disimpan.
+        'attachment_max_kb' => 5120,
+        'attachment_mimes' => ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+        // Lampiran dari tamu (tanpa akun, hosting produksi berdisk kecil): pesan berberkas dibatasi per menit per IP
+        // dan per percakapan, plus kuota 24 jam per percakapan (jumlah berkas dan total ukuran).
+        'guest_attachments_per_minute' => 5,
+        'guest_daily_attachment_count' => 20,
+        'guest_daily_attachment_kb' => 51200,
+        // Semua percakapan tamu dari satu IP (tamu bisa membuka percakapan baru): berkas per 24 jam.
+        'guest_daily_attachments_per_ip' => 40,
     ],
 
     'seed' => [

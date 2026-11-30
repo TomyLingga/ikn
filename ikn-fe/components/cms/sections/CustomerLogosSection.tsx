@@ -1,11 +1,13 @@
 'use client';
 
 import Reveal from '@/components/Reveal';
+import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
 import { tr } from '@/lib/cms';
 import type { CustomerLogoData, PageSection } from '@/lib/cms';
 import SecHead from './SecHead';
-import type { CustomerLogosContent } from '../utils';
+import SmartLink from '../SmartLink';
+import { asText, type CustomerLogosContent } from '../utils';
 
 interface Props {
   section: PageSection;
@@ -15,12 +17,17 @@ interface Props {
 // Optional heading + intro paragraph + logo grid; logos come from GET /content/customer-logos (passed via `extra`).
 // Section id = key (#pelanggan). `layout: 'marquee'` = kartu logo + nama yang berjalan mendatar (dua baris berlawanan
 // arah bila logo cukup banyak; berhenti saat hover dan untuk prefers-reduced-motion).
+// `show_logos: false` = nama saja sebagai chip teks (tidak memuat gambar logo); `cta_label` + `cta_url` = tombol di bawah daftar.
 export default function CustomerLogosSection({ section, items }: Props) {
   const { lang } = useLang();
   const c = section.content as CustomerLogosContent;
   const lead = tr(c.lead, lang);
   const label = tr(c.label, lang);
   const heading = tr(c.heading, lang);
+  // Isi lama tanpa field = logo tampil.
+  const showLogos = c.show_logos !== false;
+  const ctaLabel = tr(c.cta_label, lang);
+  const ctaUrl = asText(c.cta_url);
 
   return (
     <section className="section-tight" id={section.key || undefined}>
@@ -31,8 +38,23 @@ export default function CustomerLogosSection({ section, items }: Props) {
             {lead}
           </p>
         )}
-        {items.length > 0 && c.layout === 'marquee' && <LogoMarquee items={items} />}
-        {items.length > 0 && c.layout !== 'marquee' && (
+        {items.length > 0 && !showLogos && (
+          <ul className="logo-names" aria-label={heading || label || undefined}>
+            {items.map((item) => (
+              <li key={item.id}>
+                {item.url ? (
+                  <a href={item.url} target="_blank" rel="noreferrer">
+                    {item.name}
+                  </a>
+                ) : (
+                  item.name
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {items.length > 0 && showLogos && c.layout === 'marquee' && <LogoMarquee items={items} />}
+        {items.length > 0 && showLogos && c.layout !== 'marquee' && (
           <div className="logo-grid">
             {items.map((c, i) => {
               const inner = c.logo?.url ? (
@@ -54,6 +76,13 @@ export default function CustomerLogosSection({ section, items }: Props) {
                 </Reveal>
               );
             })}
+          </div>
+        )}
+        {ctaLabel && ctaUrl && (
+          <div className="logo-cta">
+            <SmartLink href={ctaUrl} className="btn btn-solid">
+              {ctaLabel} <Icon name="arrow" />
+            </SmartLink>
           </div>
         )}
       </div>

@@ -67,5 +67,18 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('geo', function (Request $request) {
             return Limit::perMinute(60)->by($request->ip());
         });
+
+        // Admin mengatur ulang kata sandi customer (ASUMSI A-108): 5 per 10 menit per admin+customer, 30 per jam per admin.
+        // Parameter {customer} bisa masih berupa id karena throttle berjalan sebelum SubstituteBindings.
+        RateLimiter::for('admin-customer-password', function (Request $request) {
+            $customer = $request->route('customer');
+            $customerId = $customer instanceof \Illuminate\Database\Eloquent\Model ? $customer->getKey() : (string) $customer;
+            $adminId = optional($request->user())->id ?: $request->ip();
+
+            return [
+                Limit::perMinutes(10, 5)->by('admin-customer-password|'.$adminId.'|'.$customerId),
+                Limit::perHour(30)->by('admin-customer-password|'.$adminId),
+            ];
+        });
     }
 }

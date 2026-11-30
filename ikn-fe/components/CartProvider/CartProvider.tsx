@@ -5,13 +5,18 @@
 // Mata uang item mengikuti pasar customer (ASUMSI A-86): bila customer yang login memakai mata uang lain
 // (mis. item ditambah sebagai tamu dalam rupiah lalu login sebagai customer ekspor), keranjang di-quote ulang
 // dan harga/mata uangnya ditimpa; item tanpa harga di mata uang itu dibuang dengan pemberitahuan sekali.
+// Keranjang boleh berisi beberapa kategori (2026-11-30); `groups` = kelompok checkout (kategori, + pabrik bila setting
+// `allowMultiFactoryOrders` mati). Quote selalu per kelompok agar tidak kena 422 MIXED_CATEGORIES/MIXED_FACTORIES.
+// Kategori/pabrik item disegarkan dari server: item lama/tanpa data lewat GET /catalog/products/{slug}, `categoryId`
+// dan pabrik dari tiap quote (kategori berubah = dimuat ulang), dan meta 422 MIXED_* lewat `regroupFromError`.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
-import { api, fieldErrors } from '@/lib/api';
+import { api, ApiError, fieldErrors } from '@/lib/api';
+import { applyGroupingConflict, groupCartItems, type CartGroup } from '@/lib/cart-categories';
 import { productPrice } from '@/lib/commerce';
-import type { CartItem, Currency, Product, QuoteResult } from '@/lib/types';
+import type { CartItem, CommerceConfig, Currency, Product, QuoteResult } from '@/lib/types';
 
 interface CartContextValue {
   items: CartItem[];
@@ -19,9 +24,17 @@ interface CartContextValue {
   add: (product: Product, qty?: number) => boolean;
   updateQty: (slug: string, qty: number) => void;
   remove: (slug: string) => void;
+  /** Hapus beberapa item sekaligus (mis. item satu kelompok setelah pesanan dibuat). */
+  removeMany: (slugs: string[]) => void;
   clear: () => void;
-  /** Salin harga/mata uang item dari respons POST /cart/quote (halaman keranjang dan checkout). */
+  /** Salin harga/mata uang/pabrik/kategori item dari respons POST /cart/quote (halaman keranjang dan checkout). */
   syncQuote: (quote: QuoteResult) => void;
+  /**
+   * Galat quote/checkout 422 MIXED_CATEGORIES / MIXED_FACTORIES: kategori/pabrik item diperbarui dari meta server dan
+   * keranjang disusun ulang (dengan pemberitahuan). true = keranjang berubah, cukup quote ulang; false = galat lain atau
+   * meta tidak mengubah apa pun (tampilkan galatnya). Dibatasi agar tidak berputar bila server terus menolak.
+   */
+  regroupFromError: (err: unknown) => boolean;
   count: number;
   /** Estimasi subtotal dari harga saat item ditambahkan (bukan angka final). */
   subtotal: number;
@@ -31,12 +44,25 @@ interface CartContextValue {
   notice: string | null;
   dismissNotice: () => void;
   ready: boolean;
+  /** Kelompok checkout; lebih dari satu = setiap kelompok dipesan terpisah. */
+  groups: CartGroup[];
+  /** Setting commerce allowMultiFactoryOrders mati: kelompok juga dipisah per pabrik asal. */
+  splitFactories: boolean;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
 const KEY = 'ikn_cart';
 const RETRY_LIMIT = 5;
 const RETRY_DELAY_MS = 20000;
+// GET /commerce/config dan GET /catalog/products/{slug} yang gagal (jaringan/server) dicoba lagi dengan jeda bertambah.
+const LOAD_RETRY_LIMIT = 4;
+const LOAD_RETRY_DELAY_MS = 5000;
+// Paling banyak 3 penyusunan ulang dari 422 MIXED_* per menit; lebih dari itu galat ditampilkan apa adanya.
+const REGROUP_LIMIT = 3;
+const REGROUP_WINDOW_MS = 60000;
+
+const categoryRef = (category: Product['category']): CartItem['category'] => (category ? { slug: category.slug, name: category.name } : null);
+const factoryRef = (factory: Product['factory'] | null | undefined): CartItem['factory'] => (factory ? { code: factory.code, name: factory.name } : null);
 
 /** Produk boleh dimasukkan keranjang: harga tetap di mata uang pengunjung, published, dan stok tersedia. */
 export function isSellable(product: Pick<Product, 'priceMode' | 'available' | 'stockStatus' | 'currency' | 'price' | 'promoPrice' | 'effectivePrice' | 'priceUsd'>): boolean {
@@ -59,6 +85,8 @@ function toCartItem(product: Product, qty: number): CartItem {
     moq: Math.max(1, product.moq || 1),
     unitPrice: price.amount,
     currency: price.currency,
+    category: categoryRef(product.category),
+    factory: factoryRef(product.factory),
   };
 }
 
@@ -83,6 +111,99 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Quote ulang mata uang yang gagal karena jaringan/server dicoba lagi dengan jeda (maks. RETRY_LIMIT kali per sesi).
   const [retryTick, setRetryTick] = useState(0);
   const retries = useRef(0);
+  const [splitFactories, setSplitFactories] = useState(false);
+  const itemsRef = useRef<CartItem[]>([]);
+  const splitRef = useRef(false);
+  const regroupTimes = useRef<number[]>([]);
+  // Penyegaran kategori/pabrik per slug: sedang berjalan, dan categoryId terakhir yang sudah disegarkan (cegah putaran).
+  const refreshing = useRef(new Set<string>());
+  const refreshedFor = useRef(new Map<string, number>());
+  const refreshAttempts = useRef(0);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+  useEffect(() => {
+    splitRef.current = splitFactories;
+  }, [splitFactories]);
+
+  // Setting publik: pesanan dua pabrik diizinkan? (bawaan ya). Gagal dimuat = dicoba lagi beberapa kali; sementara itu
+  // dianggap diizinkan, dan 422 MIXED_FACTORIES dari server tetap menyusun ulang keranjang per pabrik (regroupFromError).
+  useEffect(() => {
+    let active = true;
+    let timer: number | undefined;
+    let attempt = 0;
+    const load = () => {
+      api<CommerceConfig>('/commerce/config')
+        .then((config) => {
+          if (active) setSplitFactories(config.allowMultiFactoryOrders === false);
+        })
+        .catch(() => {
+          if (!active || attempt >= LOAD_RETRY_LIMIT) return;
+          attempt += 1;
+          timer = window.setTimeout(load, LOAD_RETRY_DELAY_MS * attempt);
+        });
+    };
+    load();
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, []);
+
+  const regroupNotice = useCallback(
+    (kind: 'categories' | 'factories') =>
+      kind === 'categories'
+        ? lang === 'en'
+          ? 'Some products changed category, so your cart has been regrouped.'
+          : 'Kategori beberapa produk berubah, keranjang sudah disusun ulang.'
+        : lang === 'en'
+          ? 'Products from different factories are ordered separately, so your cart has been regrouped.'
+          : 'Produk dari pabrik asal yang berbeda dipesan terpisah, keranjang sudah disusun ulang.',
+    [lang],
+  );
+
+  // Muat ulang kategori + pabrik item dari GET /catalog/products/{slug} (bukan satu halaman katalog berisi 100 produk).
+  // 404 = produk tidak terbit lagi: kategori/pabrik dianggap tidak diketahui (null); quote akan menolak item itu.
+  const refreshItems = useCallback(
+    (slugs: string[]) => {
+      const todo = Array.from(new Set(slugs)).filter((slug) => !refreshing.current.has(slug));
+      if (todo.length === 0) return;
+      todo.forEach((slug) => refreshing.current.add(slug));
+      void Promise.all(
+        todo.map((slug) =>
+          api<Product>(`/catalog/products/${encodeURIComponent(slug)}`)
+            .then((product) => ({ slug, product, gone: false }))
+            .catch((err) => ({ slug, product: null, gone: err instanceof ApiError && err.status === 404 })),
+        ),
+      ).then((results) => {
+        todo.forEach((slug) => refreshing.current.delete(slug));
+        const found = new Map(results.filter((r) => r.product).map((r) => [r.slug, r.product as Product]));
+        const gone = new Set(results.filter((r) => r.gone).map((r) => r.slug));
+        const failed = results.some((r) => !r.product && !r.gone);
+        // Item yang kategorinya sudah diketahui lalu berganti = keranjang tersusun ulang; beri tahu customer.
+        const regrouped = itemsRef.current.some((item) => {
+          const product = found.get(item.slug);
+          return !!product && item.category !== undefined && (item.category?.slug ?? null) !== (product.category?.slug ?? null);
+        });
+        setItems((prev) =>
+          prev.map((item) => {
+            const product = found.get(item.slug);
+            if (product) return { ...item, category: categoryRef(product.category), factory: factoryRef(product.factory) };
+            if (gone.has(item.slug)) return { ...item, category: item.category ?? null, factory: item.factory ?? null };
+            return item;
+          }),
+        );
+        if (regrouped) setNotice(regroupNotice('categories'));
+        if (failed && refreshAttempts.current < LOAD_RETRY_LIMIT) {
+          refreshAttempts.current += 1;
+          window.setTimeout(() => setRefreshTick((n) => n + 1), LOAD_RETRY_DELAY_MS * refreshAttempts.current);
+        }
+      });
+    },
+    [regroupNotice],
+  );
 
   useEffect(() => {
     try {
@@ -127,22 +248,75 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) => prev.filter((i) => i.slug !== slug));
   }, []);
 
+  const removeMany = useCallback((slugs: string[]) => {
+    const drop = new Set(slugs);
+    setItems((prev) => prev.filter((i) => !drop.has(i.slug)));
+  }, []);
+
   const clear = useCallback(() => setItems([]), []);
 
-  const syncQuote = useCallback((quote: QuoteResult) => {
-    const currency: Currency = quote.currency === 'USD' ? 'USD' : 'IDR';
-    setItems((prev) => {
-      let changed = false;
-      const next = prev.map((item) => {
-        const line = quote.items.find((q) => q.productSlug === item.slug);
-        if (!line) return item;
-        if (item.unitPrice === line.unitPrice && item.currency === currency) return item;
-        changed = true;
-        return { ...item, unitPrice: line.unitPrice, currency };
+  // Item lama (sebelum kategori/pabrik disimpan di keranjang) dilengkapi per produk; gagal jaringan = dicoba lagi.
+  const missingKey = items.filter((i) => i.category === undefined || i.factory === undefined).map((i) => i.slug).join('|');
+  useEffect(() => {
+    if (!ready || !missingKey) return;
+    refreshItems(missingKey.split('|'));
+  }, [ready, missingKey, refreshTick, refreshItems]);
+
+  const syncQuote = useCallback(
+    (quote: QuoteResult) => {
+      const currency: Currency = quote.currency === 'USD' ? 'USD' : 'IDR';
+      const lineOf = (slug: string) => quote.items.find((q) => q.productSlug === slug);
+      // categoryId quote berbeda dari yang terakhir tercatat (atau kategori item belum diketahui) = produk dipindah
+      // kategori: muat ulang slug/nama kategorinya. Sekali per (slug, categoryId) agar tidak berputar.
+      const stale = itemsRef.current
+        .filter((item) => {
+          const id = lineOf(item.slug)?.categoryId;
+          if (typeof id !== 'number' || id <= 0 || refreshedFor.current.get(item.slug) === id) return false;
+          return (item.categoryId !== undefined && item.categoryId !== id) || item.category === null;
+        })
+        .map((item) => item.slug);
+      stale.forEach((slug) => refreshedFor.current.set(slug, lineOf(slug)?.categoryId ?? 0));
+
+      setItems((prev) => {
+        let changed = false;
+        const next = prev.map((item) => {
+          const line = lineOf(item.slug);
+          if (!line) return item;
+          let updated = item;
+          if (item.unitPrice !== line.unitPrice || item.currency !== currency) updated = { ...updated, unitPrice: line.unitPrice, currency };
+          // Pabrik asal efektif dari server (A-90) menggantikan snapshot saat item ditambahkan.
+          if (line.factory !== undefined && (item.factory?.code ?? null) !== (line.factory?.code ?? null)) updated = { ...updated, factory: factoryRef(line.factory) };
+          if (typeof line.categoryId === 'number' && line.categoryId > 0 && item.categoryId !== line.categoryId) updated = { ...updated, categoryId: line.categoryId };
+          if (updated !== item) changed = true;
+          return updated;
+        });
+        return changed ? next : prev;
       });
-      return changed ? next : prev;
-    });
-  }, []);
+      if (stale.length > 0) refreshItems(stale);
+    },
+    [refreshItems],
+  );
+
+  const regroupFromError = useCallback(
+    (err: unknown): boolean => {
+      if (!(err instanceof ApiError) || err.status !== 422) return false;
+      const result = applyGroupingConflict(itemsRef.current, err.code, err.meta, splitRef.current);
+      if (!result || !result.changed) return false;
+      const now = Date.now();
+      regroupTimes.current = regroupTimes.current.filter((t) => now - t < REGROUP_WINDOW_MS);
+      if (regroupTimes.current.length >= REGROUP_LIMIT) return false;
+      regroupTimes.current.push(now);
+      itemsRef.current = result.items;
+      setItems((prev) => applyGroupingConflict(prev, err.code, err.meta, splitRef.current)?.items ?? prev);
+      if (result.splitFactories && !splitRef.current) {
+        splitRef.current = true;
+        setSplitFactories(true);
+      }
+      setNotice(regroupNotice(result.kind));
+      return true;
+    },
+    [regroupNotice],
+  );
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 
@@ -152,17 +326,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || !target || !staleKey || converting.current) return;
     converting.current = true;
-    api<QuoteResult>('/cart/quote', { method: 'POST', body: { items: items.map((i) => ({ productSlug: i.slug, qty: i.qty })) } })
-      .then((quote) => {
+    // Quote per kelompok checkout (keranjang boleh multi kategori); galat item dipetakan ke slug kelompoknya.
+    const groupList = groupCartItems(items, splitFactories);
+    Promise.all(
+      groupList.map((group) =>
+        api<QuoteResult>('/cart/quote', { method: 'POST', body: { items: group.items.map((i) => ({ productSlug: i.slug, qty: i.qty })) } }).catch((err) => {
+          throw { err, group };
+        }),
+      ),
+    )
+      .then((quotes) => {
         retries.current = 0;
-        syncQuote(quote);
+        quotes.forEach(syncQuote);
         setNotice(
           lang === 'en'
             ? `Cart prices were updated to ${target} to match your account.`
             : `Harga keranjang disesuaikan ke ${target} sesuai akun Anda.`,
         );
       })
-      .catch((err) => {
+      .catch((failure: { err?: unknown; group?: CartGroup } | undefined) => {
+        const err = failure?.err;
+        const group = failure?.group;
+        // Kategori/pabrik item basi (422 MIXED_*): keranjang disusun ulang, lalu quote ulang mata uang per kelompok baru.
+        if (regroupFromError(err)) {
+          window.setTimeout(() => setRetryTick((n) => n + 1), 0);
+          return;
+        }
         // 422 items.N.productSlug: produk tidak bisa dijual di mata uang customer (tanpa harga USD, harga minta penawaran,
         // atau sudah tidak ada) → dibuang dengan pesan server; sisanya di-quote ulang pada putaran berikutnya.
         // Galat qty (items.N.qty) atau jaringan/server tidak membuang apa pun.
@@ -173,7 +362,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
           .map(Number);
         if (bad.length > 0) {
           const message = errors[`items.${bad[0]}.productSlug`];
-          setItems((prev) => prev.filter((_, index) => !bad.includes(index)));
+          const badSlugs = new Set(bad.map((index) => group?.items[index]?.slug).filter(Boolean));
+          setItems((prev) => prev.filter((item) => !badSlugs.has(item.slug)));
           setNotice(
             message
               ? lang === 'en'
@@ -200,8 +390,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const count = items.length;
     const subtotal = items.reduce((n, i) => n + (i.unitPrice || 0) * i.qty, 0);
     const currency: Currency = items.find((i) => i.currency === 'USD') ? 'USD' : 'IDR';
-    return { items, add, updateQty, remove, clear, syncQuote, count, subtotal, currency, notice, dismissNotice, ready };
-  }, [items, add, updateQty, remove, clear, syncQuote, notice, dismissNotice, ready]);
+    const groups = groupCartItems(items, splitFactories);
+    return { items, add, updateQty, remove, removeMany, clear, syncQuote, regroupFromError, count, subtotal, currency, notice, dismissNotice, ready, groups, splitFactories };
+  }, [items, add, updateQty, remove, removeMany, clear, syncQuote, regroupFromError, notice, dismissNotice, ready, splitFactories]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
@@ -215,14 +406,18 @@ export function useCart(): CartContextValue {
       add: () => false,
       updateQty: () => {},
       remove: () => {},
+      removeMany: () => {},
       clear: () => {},
       syncQuote: () => {},
+      regroupFromError: () => false,
       count: 0,
       subtotal: 0,
       currency: 'IDR',
       notice: null,
       dismissNotice: () => {},
       ready: false,
+      groups: [],
+      splitFactories: false,
     };
   }
   return ctx;

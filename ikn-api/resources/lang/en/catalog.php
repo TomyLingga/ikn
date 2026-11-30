@@ -30,9 +30,12 @@ return [
         'scope' => 'Voucher does not apply to the products in the cart.',
         'not_eligible' => 'This voucher is not available for your account.',
         'currency' => 'Vouchers only apply to orders in rupiah.',
+        'rfq_offer' => 'Vouchers cannot be used on orders from a price offer.',
     ],
 
     'quote' => [
+        'mixed_categories' => 'An order can only contain products from one category. Your cart has products from: :categories. Order the other category in a separate order.',
+        'mixed_factories' => 'Each order can only contain products from one factory. Your cart has products from: :factories. Order the products from the other factory separately.',
         'items_required' => 'Cart is empty.',
         'product_not_found' => 'Product not found or unavailable.',
         'product_quote_only' => 'Product :product is only available by quotation request.',

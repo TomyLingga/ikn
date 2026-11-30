@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import StatusBadge from '@/components/StatusBadge';
 import AdminModal from '@/components/admin/AdminModal';
+import CustomerPasswordActions from '@/components/admin/CustomerPasswordActions';
 import { AdminPageHead, DataTable, RowActions, type Column } from '@/components/admin/AdminPage';
 import AdminTabs, { type AdminTab } from '@/components/admin/AdminTabs';
 import { Pager } from '@/components/admin/cms';
@@ -466,6 +467,8 @@ function AdminCustomers() {
                 </Link>
               </p>
             )}
+
+            <CustomerPasswordActions key={detail.id} customer={detail} />
 
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setDetail(null)}>

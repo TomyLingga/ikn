@@ -24,6 +24,7 @@ export default function AccountNav({ collapsed = false }: { collapsed?: boolean 
     { href: '/dashboard', label: n.dashboard, icon: 'target', exact: true },
     { href: '/dashboard/katalog', label: n.shop, icon: 'store' },
     { href: '/dashboard/pesanan', label: n.orders, icon: 'orders' },
+    { href: '/dashboard/permintaan', label: n.requests, icon: 'tag' },
   ];
   
   const settingLinks: { href: string; label: string; icon: IconName }[] = [

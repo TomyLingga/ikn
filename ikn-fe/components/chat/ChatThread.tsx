@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
 import Spinner from '@/components/Spinner';
+import { FileLink, openFile } from '@/components/FileViewer';
 import { tr } from '@/lib/cms';
 import { orderLabel, orderVariant } from '@/lib/commerce';
 import { formatMoney } from '@/lib/format';
-import type { ChatContext, ChatMessage, ChatRole, Lang } from '@/lib/types';
-import { useEditDeadlineTick } from './useChat';
+import type { ChatContext, ChatFileAttachment, ChatMessage, ChatRole, Lang } from '@/lib/types';
+import { CHAT_ATTACHMENT_ACCEPT, CHAT_ATTACHMENT_MIMES, useEditDeadlineTick } from './useChat';
 import styles from './Chat.module.css';
 
 export const CHAT_BODY_MAX = 2000;
@@ -78,6 +79,41 @@ export function ChatContextCard({ context, lang, productHref, orderHref }: Conte
         </span>
       </span>
     </Link>
+  );
+}
+
+function fileSize(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+// Lampiran pada gelembung (ASUMSI A-104): gambar = thumbnail yang membuka penampil, PDF = chip berkas.
+export function ChatAttachmentView({ attachment, lang }: { attachment: ChatFileAttachment; lang: Lang }) {
+  const viewer = { url: attachment.url, name: attachment.originalName, mime: attachment.mime };
+  if (attachment.kind === 'image') {
+    const ratio = attachment.width && attachment.height ? `${attachment.width} / ${attachment.height}` : undefined;
+    return (
+      <button
+        type="button"
+        className={styles.fileImage}
+        style={ratio ? { aspectRatio: ratio } : undefined}
+        onClick={() => openFile(viewer)}
+        aria-label={`${lang === 'en' ? 'Open image' : 'Buka gambar'} ${attachment.originalName}`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={attachment.url} alt={attachment.originalName} loading="lazy" />
+      </button>
+    );
+  }
+  return (
+    <FileLink file={viewer} className={styles.fileChip}>
+      <span className={styles.fileChipIcon}>
+        <Icon name="file" size={18} />
+      </span>
+      <span className={styles.fileChipBody}>
+        <strong>{attachment.originalName}</strong>
+        <small>PDF · {fileSize(attachment.size)}</small>
+      </span>
+    </FileLink>
   );
 }
 
@@ -246,7 +282,8 @@ export function ChatThread({
                   ) : (
                     <>
                       {message.context && <ChatContextCard context={message.context} lang={lang} productHref={productHref} orderHref={orderHref} />}
-                      <p>{message.body}</p>
+                      {message.attachment && <ChatAttachmentView attachment={message.attachment} lang={lang} />}
+                      {message.body && <p>{message.body}</p>}
                     </>
                   )}
                   <span className={styles.meta}>
@@ -291,13 +328,21 @@ interface ChatComposerProps {
   /** Pesan yang sedang diedit: bilah "Sedang mengedit pesan" tampil di atas kotak tulis. */
   editing?: ChatMessage | null;
   onCancelEdit?: () => void;
+  /** Lampiran berkas (ASUMSI A-104): satu gambar jpg/png/webp atau PDF per pesan. Tanpa `onFileChange` = tanpa tombol lampir. */
+  file?: File | null;
+  onFileChange?: (file: File | null) => void;
+  /** Batas ukuran lampiran (KB) dari API; dicek juga oleh lib/api sebelum mengirim. */
+  maxFileKb?: number;
 }
 
 // Kotak tulis pesan: Enter mengirim, Shift+Enter membuat baris baru. Saat mengedit, kotak yang sama dipakai untuk
-// mengubah isi pesan; Escape atau tombol Batal membatalkan.
-export function ChatComposer({ value, onChange, onSend, sending, lang, placeholder, disabled = false, editing = null, onCancelEdit }: ChatComposerProps) {
+// mengubah isi pesan; Escape atau tombol Batal membatalkan. Tombol klip menambah satu lampiran (pesan boleh tanpa teks).
+export function ChatComposer({ value, onChange, onSend, sending, lang, placeholder, disabled = false, editing = null, onCancelEdit, file = null, onFileChange, maxFileKb }: ChatComposerProps) {
   const area = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [fileError, setFileError] = useState('');
   const editingId = editing?.id ?? 0;
+  const en = lang === 'en';
 
   // Tinggi mengikuti isi sampai batas, lalu bergulir.
   useLayoutEffect(() => {
@@ -315,7 +360,24 @@ export function ChatComposer({ value, onChange, onSend, sending, lang, placehold
     el.setSelectionRange(el.value.length, el.value.length);
   }, [editingId]);
 
-  const canSend = value.trim().length > 0 && !sending && !disabled;
+  const withFile = !!file && !editing;
+  const canSend = (value.trim().length > 0 || withFile) && !sending && !disabled;
+
+  function pickFile(next: File | null) {
+    setFileError('');
+    if (!next || !onFileChange) return;
+    const typeOk = CHAT_ATTACHMENT_MIMES.includes(next.type) || /\.(jpe?g|png|webp|pdf)$/i.test(next.name);
+    if (!typeOk) {
+      setFileError(en ? 'Only JPG, PNG, WEBP images or PDF files can be attached.' : 'Lampiran hanya boleh gambar JPG, PNG, WEBP, atau berkas PDF.');
+      return;
+    }
+    if (maxFileKb && next.size > maxFileKb * 1024) {
+      const limit = maxFileKb >= 1024 ? `${Math.floor(maxFileKb / 1024)} MB` : `${maxFileKb} KB`;
+      setFileError(en ? `"${next.name}" is larger than the ${limit} limit.` : `Berkas "${next.name}" melebihi batas ${limit}.`);
+      return;
+    }
+    onFileChange(next);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -353,7 +415,52 @@ export function ChatComposer({ value, onChange, onSend, sending, lang, placehold
           </button>
         </div>
       )}
+      {!editing && (file || fileError) && (
+        <div className={styles.filePending} role="status">
+          {file ? (
+            <>
+              <Icon name={file.type.startsWith('image/') ? 'image' : 'file'} size={16} />
+              <span className={styles.filePendingName}>
+                <strong>{file.name}</strong>
+                <small>{fileSize(file.size)}</small>
+              </span>
+              <button type="button" className={styles.editCancel} onClick={() => onFileChange?.(null)} disabled={sending}>
+                {en ? 'Remove' : 'Lepas'}
+              </button>
+            </>
+          ) : (
+            <span className={styles.fileError}>
+              <Icon name="alert" size={16} />
+              {fileError}
+            </span>
+          )}
+        </div>
+      )}
       <form className={styles.composer} onSubmit={submit}>
+        {onFileChange && !editing && (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              hidden
+              accept={CHAT_ATTACHMENT_ACCEPT}
+              onChange={(event) => {
+                pickFile(event.target.files?.[0] || null);
+                event.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              className={styles.attach}
+              onClick={() => picker.current?.click()}
+              disabled={disabled || sending}
+              aria-label={en ? 'Attach image or PDF' : 'Lampirkan gambar atau PDF'}
+              title={en ? `Attach image or PDF${maxFileKb ? ` (max ${maxFileKb >= 1024 ? `${Math.floor(maxFileKb / 1024)} MB` : `${maxFileKb} KB`})` : ''}` : `Lampirkan gambar atau PDF${maxFileKb ? ` (maks. ${maxFileKb >= 1024 ? `${Math.floor(maxFileKb / 1024)} MB` : `${maxFileKb} KB`})` : ''}`}
+            >
+              <Icon name="paperclip" size={18} />
+            </button>
+          </>
+        )}
         <textarea
           ref={area}
           rows={1}

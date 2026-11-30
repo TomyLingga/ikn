@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\Requests\RequestTracker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -28,7 +29,12 @@ class AuthController extends ApiController
             throw new ApiException(403, 'ACCOUNT_NOT_APPROVED', __('api.account_inactive'), ['status' => $user->status]);
         }
 
-        return $this->establishSession($request, $user);
+        $response = $this->establishSession($request, $user);
+
+        // Permintaan RFQ/sampel yang dikirim sebagai tamu dengan email akun ini ikut tampil di portal (ASUMSI A-100).
+        app(RequestTracker::class)->claimFor($user);
+
+        return $response;
     }
 
     public function adminLogin(LoginRequest $request)

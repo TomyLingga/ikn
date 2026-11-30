@@ -113,13 +113,25 @@ class OrderCalculatorTest extends TestCase
         $catB = $this->makeCategory();
         $a = $this->makeProduct(['price' => 100000], 10, $catA);
         $b = $this->makeProduct(['price' => 50000], 10, $catB);
+        $b2 = $this->makeProduct(['price' => 30000], 10, $catB);
         $voucher = $this->makeVoucher(['value' => 10, 'scope' => ['type' => Voucher::SCOPE_CATEGORY, 'categoryIds' => [$catB->id]]]);
 
-        $quote = $this->quote([['productSlug' => $a->slug, 'qty' => 1], ['productSlug' => $b->slug, 'qty' => 1]], null, null, $voucher->code);
+        // Satu kategori per order (ASUMSI A-102): voucher kategori B memotong semua item order kategori B.
+        $quote = $this->quote([['productSlug' => $b->slug, 'qty' => 1], ['productSlug' => $b2->slug, 'qty' => 1]], null, null, $voucher->code);
 
-        $this->assertSame(5000, $quote->discountTotal);
-        $this->assertSame(0, $quote->items[0]['discountAmount']);
-        $this->assertSame(5000, $quote->items[1]['discountAmount']);
+        $this->assertSame(8000, $quote->discountTotal);
+        $this->assertSame(5000, $quote->items[0]['discountAmount']);
+        $this->assertSame(3000, $quote->items[1]['discountAmount']);
+        $this->assertSame($catB->id, $quote->categoryId);
+
+        // Keranjang campuran ditolak sebelum voucher diperiksa.
+        try {
+            $this->quote([['productSlug' => $a->slug, 'qty' => 1], ['productSlug' => $b->slug, 'qty' => 1]], null, null, $voucher->code);
+            $this->fail('expected MIXED_CATEGORIES');
+        } catch (ApiException $e) {
+            $this->assertSame('MIXED_CATEGORIES', $e->errorCode);
+            $this->assertSame(422, $e->status);
+        }
 
         // Keranjang tanpa item kategori B → scope tidak terpenuhi.
         try {

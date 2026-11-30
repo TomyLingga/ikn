@@ -410,11 +410,15 @@ final class SectionDefinitions
                 ], ['keberlanjutan']),
 
             'customer_logos' => self::type('Logo pelanggan', 'Customer logos',
-                'Label/judul opsional, paragraf pengantar; daftar logo diambil dari menu Logo Pelanggan.',
-                'Optional label/heading, intro paragraph; logos come from the Customer Logos menu.', self::labelHeading() + [
+                'Label/judul opsional, paragraf pengantar, logo atau daftar nama dari menu Logo Pelanggan, dan tombol opsional.',
+                'Optional label/heading, intro paragraph, logos or a name list from the Customer Logos menu, and an optional button.', self::labelHeading() + [
                     'lead' => self::f('i18n_textarea', 'Pengantar', 'Intro'),
+                    // Mati = nama pelanggan saja (chip teks, tanpa memuat gambar logo).
+                    'show_logos' => self::f('boolean', 'Tampilkan logo pelanggan', 'Show customer logos', ['default' => true]),
                     'layout' => self::f('select', 'Tata letak logo', 'Logo layout', ['options' => ['grid' => 'Kisi', 'marquee' => 'Kartu berjalan'], 'default' => 'grid']),
-                ], ['keberlanjutan']),
+                    'cta_label' => self::f('i18n_text', 'Label tombol (opsional)', 'Button label (optional)', ['max' => 40]),
+                    'cta_url' => self::f('url', 'Tautan tombol', 'Button URL'),
+                ], ['keberlanjutan', 'kemitraan']),
 
             'certificates' => self::type('Daftar sertifikat', 'Certificate list',
                 'Label/judul opsional; daftar sertifikat dari menu Sertifikat.',
@@ -564,10 +568,13 @@ final class SectionDefinitions
                 ], ['bisnis']),
 
             'customer_map' => self::type('Peta pelanggan', 'Customer map',
-                'Peta dunia bertitik per negara dengan rute dari Belawan, daftar pelanggan per kawasan, dan kartu nama pelanggan berjalan.',
-                'World map with a dot per country and routes from Belawan, customers listed by region, and scrolling customer name cards.', self::labelHeading() + [
+                'Peta dunia bertitik per negara dengan rute dari Belawan dan daftar negara per kawasan. Nama pelanggan (daftar, kartu berjalan, titik sendiri) hanya tampil bila diaktifkan.',
+                'World map with a dot per country and routes from Belawan, and countries listed by region. Customer names (lists, scrolling cards, own pins) show only when switched on.', self::labelHeading() + [
                     'lead' => self::f('i18n_textarea', 'Teks pengantar', 'Lead text'),
                     'origin_label' => self::f('i18n_text', 'Label titik asal', 'Origin label', ['max' => 60]),
+                    // Permintaan klien 2026-11-30: nama pelanggan tidak tampil di situs publik kecuali diaktifkan; mati = API publik
+                    // membuang daftar pelanggan (PageRenderer::publicContent), data tetap tersimpan untuk admin.
+                    'show_customers' => self::f('boolean', 'Tampilkan nama pelanggan di situs publik', 'Show customer names on the public site'),
                     'items' => self::list('Negara', 'Countries', [
                         'region' => self::f('select', 'Kawasan', 'Region', ['options' => self::CUSTOMER_REGIONS, 'default' => 'asia']),
                         'country' => self::f('i18n_text', 'Negara', 'Country', ['required' => true, 'max' => 80]),

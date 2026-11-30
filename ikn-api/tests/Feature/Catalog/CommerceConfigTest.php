@@ -78,14 +78,15 @@ class CommerceConfigTest extends TestCase
 
         $this->actingAs($admin)->putJson('/api/v1/admin/settings', ['paymentDueHours' => 0])->assertStatus(422)->assertJsonStructure(['errors' => ['paymentDueHours']]);
 
-        // Teks invoice (prefix nomor, penanda tangan, tembusan) ikut di pengaturan commerce.
-        $this->actingAs($admin)->getJson('/api/v1/admin/settings')->assertOk()
-            ->assertJsonPath('data.invoicePrefix', 'PMS/X/INV/RA')
+        // Teks invoice (penanda tangan, tembusan) ikut di pengaturan commerce. Prefix nomor invoice diatur per kategori
+        // (2026-11-30): tidak ada di respons, dan invoicePrefix yang dikirim diabaikan (setting internal tidak berubah).
+        $response = $this->actingAs($admin)->getJson('/api/v1/admin/settings')->assertOk()
             ->assertJsonPath('data.invoiceSignerName', 'Amalia Nasution')
             ->assertJsonPath('data.invoiceCc', 'ATU, File');
-        $this->actingAs($admin)->putJson('/api/v1/admin/settings', ['invoicePrefix' => ' PMS/X/INV/RB ', 'invoiceSignerName' => 'Budi', 'invoiceSignerTitle' => '', 'invoiceCc' => null])
-            ->assertOk()->assertJsonPath('data.invoicePrefix', 'PMS/X/INV/RB')->assertJsonPath('data.invoiceSignerName', 'Budi')->assertJsonPath('data.invoiceSignerTitle', '');
-        $this->actingAs($admin)->putJson('/api/v1/admin/settings', ['invoicePrefix' => 'A;DROP'])->assertStatus(422)->assertJsonStructure(['errors' => ['invoicePrefix']]);
+        $this->assertArrayNotHasKey('invoicePrefix', $response->json('data'));
+        $this->actingAs($admin)->putJson('/api/v1/admin/settings', ['invoicePrefix' => 'A;DROP', 'invoiceSignerName' => 'Budi', 'invoiceSignerTitle' => '', 'invoiceCc' => null])
+            ->assertOk()->assertJsonPath('data.invoiceSignerName', 'Budi')->assertJsonPath('data.invoiceSignerTitle', '');
+        $this->assertSame('PMS/X/INV/RA', app(\App\Services\Commerce\CommerceSettings::class)->get('invoice_prefix'));
 
         // Faktor jalan ongkir berbasis jarak (ASUMSI A-76) tetap di settings; titik asal dan titik ambil pindah ke
         // /admin/factory-locations (ASUMSI A-90), jadi kunci lama tidak ada lagi dan diabaikan bila dikirim.

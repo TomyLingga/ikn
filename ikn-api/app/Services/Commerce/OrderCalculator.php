@@ -30,6 +30,7 @@ class OrderCalculator
         private ShippingRateCalculator $shipping,
         private VoucherService $vouchers,
         private FactoryLocations $factories,
+        private FactoryOrderRule $factoryRule,
     ) {
     }
 
@@ -38,11 +39,16 @@ class OrderCalculator
      * @param  object|array|null  $address  App\Models\CustomerAddress (BE-1) atau array kode wilayah
      * @param  DeliveryTerm|null  $term  cara serah terima; null = jalur tarif zona lama (pemanggil tanpa term)
      * @param  array|null  $destinationPort  { name, country, countryCode, lat, lng } untuk term CIF (ASUMSI A-89); hanya disalin ke baris shipping
+     * @param  array<int, int>|null  $priceOverrides  harga satuan terkunci dari penawaran harga RFQ yang diterima (ASUMSI A-106):
+     *                                                product_id => harga satuan satuan terkecil. Hanya dari RfqOffer::priceOverrides(), tidak
+     *                                                pernah dari klien. Bila diisi: semua item wajib punya harga di sini, produk harga
+     *                                                "Penawaran" dan yang belum terbit boleh, moq dan promo tidak berlaku, dan stok hanya
+     *                                                diperiksa untuk produk berharga tetap yang tidak made_to_order (item `stockTracked`).
      *
      * @throws ValidationException 422 (produk tidak ada/quote/tanpa harga USD/moq/rate/metode)
      * @throws ApiException 409 INSUFFICIENT_STOCK (meta.items[]) | 409 VOUCHER_INVALID (meta.reason)
      */
-    public function quote(User $user, array $items, $address = null, ?int $shippingRateId = null, ?string $voucherCode = null, ?string $paymentMethodCode = null, ?DeliveryTerm $term = null, ?array $destinationPort = null): QuoteResult
+    public function quote(User $user, array $items, $address = null, ?int $shippingRateId = null, ?string $voucherCode = null, ?string $paymentMethodCode = null, ?DeliveryTerm $term = null, ?array $destinationPort = null, ?array $priceOverrides = null): QuoteResult
     {
         $currency = $user->currency();
 
@@ -54,7 +60,10 @@ class OrderCalculator
 
         // 1–2. Item, harga satuan, subtotal, validasi moq/stok.
         $requested = $this->normalizeItems($items);
-        $products = $this->loadProducts($requested, $currency);
+        $products = $this->loadProducts($requested, $currency, $priceOverrides);
+        $result->categoryId = $this->singleCategory($requested, $products, $user->preferredLocale());
+        // Setting allow_multi_factory_orders mati: semua item dari satu pabrik asal (422 MIXED_FACTORIES).
+        $this->factoryRule->enforce(array_map(fn ($line) => $products[$line['key']], $requested), $user->preferredLocale());
         $shortages = [];
 
         foreach ($requested as $line) {
@@ -63,22 +72,27 @@ class OrderCalculator
             $qty = $line['qty'];
             $index = $line['index'];
 
-            if ($qty < (int) $product->moq) {
+            // Penawaran RFQ (ASUMSI A-106): harga satuan terkunci, tanpa moq/promo; stok hanya untuk produk yang memakainya.
+            $override = $priceOverrides !== null ? ($priceOverrides[(int) $product->id] ?? null) : null;
+            $stockTracked = $priceOverrides === null || self::offerTracksStock($product);
+
+            if ($priceOverrides === null && $qty < (int) $product->moq) {
                 throw ValidationException::withMessages(["items.$index.qty" => [__('catalog.quote.below_moq', ['product' => $product->tr('name'), 'moq' => $product->moq])]]);
             }
-            if ($qty > $product->available) {
+            if ($stockTracked && $qty > $product->available) {
                 $shortages[] = ['productSlug' => $product->slug, 'requested' => $qty, 'available' => max(0, $product->available)];
                 continue;
             }
 
             $isUsd = Money::isUsd($currency);
-            $unitPrice = (int) $product->effectivePriceMinor($currency);
+            $unitPrice = $override ?? (int) $product->effectivePriceMinor($currency);
             $result->items[] = [
                 'product' => $product,
                 'qty' => $qty,
                 'unitPrice' => $unitPrice,
-                'basePrice' => $isUsd ? (int) $product->priceUsdMinor() : (int) $product->priceInt(),
-                'promoApplied' => $isUsd ? false : $product->promoActive(),
+                'basePrice' => $override ?? ($isUsd ? (int) $product->priceUsdMinor() : (int) $product->priceInt()),
+                'promoApplied' => $override === null && ! $isUsd && $product->promoActive(),
+                'stockTracked' => $stockTracked,
                 'lineTotal' => $unitPrice * $qty,
                 'discountAmount' => 0,
                 'taxAmount' => 0,
@@ -99,6 +113,10 @@ class OrderCalculator
 
         // 3. Voucher (hanya order IDR; USD → 409 VOUCHER_INVALID reason currency).
         if ($voucherCode !== null && trim($voucherCode) !== '') {
+            // Order dari penawaran harga RFQ (harga terkunci) dengan setting rfq_offer_allow_voucher mati.
+            if ($priceOverrides !== null && ! $this->settings->get('rfq_offer_allow_voucher')) {
+                throw ApiException::conflict('VOUCHER_INVALID', __('catalog.voucher.rfq_offer'), ['reason' => 'rfq_offer', 'code' => strtoupper(trim($voucherCode))]);
+            }
             $voucher = $this->vouchers->validate($voucherCode, $user, $result->subtotal, $result->categoryIds(), $currency);
             $lines = array_map(fn ($item) => ['categoryId' => (int) $item['product']->category_id, 'lineTotal' => $item['lineTotal']], $result->items);
             $discount = $this->vouchers->discountFor($voucher, $result->subtotal, $lines);
@@ -304,6 +322,48 @@ class OrderCalculator
         return $points;
     }
 
+    /**
+     * Satu order hanya berisi produk dari satu kategori (ASUMSI A-102, keputusan pemilik 2026-11-30): nomor invoice
+     * mengikuti prefix kategori. Keranjang campuran ditolak sebelum stok/harga diperiksa; meta.categories[] memberi
+     * pengelompokan item agar FE bisa menunjukkan item mana yang perlu dipesan terpisah.
+     *
+     * @throws ApiException 422 MIXED_CATEGORIES meta { categories: [{ id, slug, name {id,en}, items: [{ productSlug, name {id,en} }] }] }
+     */
+    private function singleCategory(array $requested, Collection $products, string $locale): int
+    {
+        $groups = [];
+        $labels = [];
+        foreach ($requested as $line) {
+            /** @var Product $product */
+            $product = $products[$line['key']];
+            $id = (int) $product->category_id;
+            $groups[$id] ??= [
+                'id' => $id,
+                'slug' => $product->category?->slug,
+                'name' => $product->category?->name,
+                'items' => [],
+            ];
+            $labels[$id] ??= $product->category ? $product->category->tr('name', $locale) : (string) $id;
+            $groups[$id]['items'][] = ['productSlug' => $product->slug, 'name' => $product->name];
+        }
+
+        if (count($groups) > 1) {
+            $names = implode(', ', $labels);
+            throw new ApiException(422, 'MIXED_CATEGORIES', __('catalog.quote.mixed_categories', ['categories' => $names]), ['categories' => array_values($groups)]);
+        }
+
+        return (int) array_key_first($groups);
+    }
+
+    /**
+     * Baris order dari penawaran RFQ memakai stok (reserve/commit lewat StockLedger) hanya bila produknya berharga tetap dan
+     * tidak made_to_order (ASUMSI A-106). Produk harga "Penawaran" dan made_to_order dibuat sesuai pesanan.
+     */
+    public static function offerTracksStock(Product $product): bool
+    {
+        return $product->isFixedPrice() && $product->stock_status !== Product::STOCK_MADE_TO_ORDER;
+    }
+
     /** Kode unik 1–999 dari seed (BE-3 menaikkan seed sampai unik di antara order pending hari itu). */
     public function uniqueCodeFor(int $seed): int
     {
@@ -349,7 +409,7 @@ class OrderCalculator
      *
      * @return Collection<string, Product> key → product
      */
-    private function loadProducts(array $requested, string $currency): Collection
+    private function loadProducts(array $requested, string $currency, ?array $priceOverrides = null): Collection
     {
         $slugs = [];
         $ids = [];
@@ -362,7 +422,8 @@ class OrderCalculator
             }
         }
 
-        $products = Product::published()->with(['category', 'images.media'])
+        // Penawaran RFQ: produk yang ditawarkan admin boleh belum terbit (yang dihapus tetap ditolak).
+        $products = ($priceOverrides !== null ? Product::query() : Product::published())->with(['category', 'images.media'])
             ->where(function ($q) use ($slugs, $ids) {
                 $q->whereIn('slug', $slugs ?: ['-'])->orWhereIn('id', $ids ?: [0]);
             })->get();
@@ -373,6 +434,13 @@ class OrderCalculator
             $product = $products->first(fn (Product $p) => $kind === 'slug' ? $p->slug === $value : $p->id === (int) $value);
             if (! $product) {
                 throw ValidationException::withMessages(["items.{$line['index']}.productSlug" => [__('catalog.quote.product_not_found')]]);
+            }
+            if ($priceOverrides !== null) {
+                if (! array_key_exists((int) $product->id, $priceOverrides)) {
+                    throw ValidationException::withMessages(["items.{$line['index']}.productSlug" => [__('offers.line_not_in_offer', ['product' => $product->tr('name')])]]);
+                }
+                $map[$line['key']] = $product;
+                continue;
             }
             if (! $product->isFixedPrice()) {
                 throw ValidationException::withMessages(["items.{$line['index']}.productSlug" => [__('catalog.quote.product_quote_only', ['product' => $product->tr('name')])]]);

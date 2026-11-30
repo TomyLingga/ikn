@@ -30,10 +30,15 @@ class CommerceSettingsRequest extends FormRequest
             // Penawaran ongkir CIF (ASUMSI A-89): masa berlaku bawaan (hari) dan batas tunggu sebelum batal otomatis (hari).
             'freightQuoteValidDays' => ['sometimes', 'required', 'integer', 'min:1', 'max:90'],
             'freightQuoteMaxDays' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
+            'rfqOfferValidDays' => ['sometimes', 'required', 'integer', 'min:1', 'max:90'],
+            'rfqOfferMaxDays' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
+            'rfqOfferAllowVoucher' => ['sometimes', 'required', 'boolean'],
+            'allowMultiFactoryOrders' => ['sometimes', 'required', 'boolean'],
             // Termin pembayaran (ASUMSI A-97): pengingat N hari sebelum jatuh tempo dan tiap N hari selama terlambat (0 = mati).
             'installmentRemindBeforeDays' => ['sometimes', 'required', 'integer', 'min:0', 'max:60'],
             'installmentRemindOverdueDays' => ['sometimes', 'required', 'integer', 'min:0', 'max:60'],
-            'invoicePrefix' => ['sometimes', 'required', 'string', 'max:40', 'regex:/^[A-Za-z0-9.\-\/ ]+$/'],
+            // invoicePrefix tidak diterima lagi (2026-11-30): prefix invoice diatur per kategori produk. Kunci itu diabaikan
+            // (tidak divalidasi, tidak disimpan); setting internal invoice_prefix hanya cadangan untuk order tanpa kategori.
             'invoiceSignerName' => ['sometimes', 'nullable', 'string', 'max:120'],
             'invoiceSignerTitle' => ['sometimes', 'nullable', 'string', 'max:120'],
             'invoiceCc' => ['sometimes', 'nullable', 'string', 'max:120'],

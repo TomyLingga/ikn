@@ -249,6 +249,11 @@ export interface CustomerLogosContent extends SectionHeadContent {
   lead: I18n;
   /** grid (bawaan) atau marquee (kartu berjalan). */
   layout?: '' | 'grid' | 'marquee';
+  /** Bawaan true; false = nama pelanggan saja (chip teks, tanpa gambar logo). */
+  show_logos?: boolean;
+  /** Tombol opsional di bawah daftar (mis. ke /kemitraan). */
+  cta_label?: I18n;
+  cta_url?: string;
 }
 
 export interface EmptyTextContent extends SectionHeadContent {
@@ -335,6 +340,8 @@ export interface ProductShowcaseContent extends SectionHeadContent {
 export interface CustomerMapContent extends SectionHeadContent {
   lead?: I18n;
   origin_label?: I18n;
+  /** Nama pelanggan tampil hanya bila true; kosong/false = negara dan kawasan saja (API publik juga membuang daftarnya). */
+  show_customers?: boolean;
   items: {
     region: string;
     country: I18n;

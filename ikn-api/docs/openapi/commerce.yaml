@@ -102,8 +102,9 @@ paths:
         '201': { description: Order baru, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Order' } } } } } }
         '200': { description: Order yang sama (Idempotency-Key sudah dipakai ≤ 24 jam), content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Order' } } } } } }
         '403': { description: 'ACCOUNT_NOT_APPROVED (meta.status) bila customer belum disetujui', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '409': { description: 'INSUFFICIENT_STOCK (meta.items[]) | VOUCHER_INVALID (meta.reason)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '422': { description: 'VALIDATION_ERROR: seperti /cart/quote; addressId/shippingRateId kosong untuk term zona; deliveryTermCode nonaktif, beda pasar, tidak ada, atau pricingMode quoted; paymentTermCode kosong (customer ekspor)/tidak ada/nonaktif/beda pasar; paymentMethodCode bukan manual_transfer untuk order USD; bankAccountId beda mata uang atau tidak ada rekening aktif se-mata-uang', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: 'rfqOfferId milik customer lain atau tidak ada', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: 'INSUFFICIENT_STOCK (meta.items[]) | VOUCHER_INVALID (meta.reason; rfq_offer = voucher pada checkout penawaran saat setting rfqOfferAllowVoucher mati, ASUMSI A-110) | OFFER_NOT_ALLOWED (penawaran belum accepted atau sudah dipesan, meta.orderNumber) | OFFER_EXPIRED | OFFER_CURRENCY_MISMATCH', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: 'VALIDATION_ERROR: seperti /cart/quote; addressId/shippingRateId kosong untuk term zona; deliveryTermCode nonaktif, beda pasar, tidak ada, atau pricingMode quoted; paymentTermCode kosong (customer ekspor)/tidak ada/nonaktif/beda pasar; paymentMethodCode bukan manual_transfer untuk order USD; bankAccountId beda mata uang atau tidak ada rekening aktif se-mata-uang. MIXED_CATEGORIES (ASUMSI A-102, meta.categories[] seperti /cart/quote): keranjang campuran kategori, order tidak dibuat dan stok tidak direservasi. MIXED_FACTORIES (ASUMSI A-107): item dari lebih dari satu pabrik asal saat setting allowMultiFactoryOrders mati (meta.factories[]), seperti /cart/quote', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '502': { description: 'GATEWAY_ERROR (metode gateway) | 503 GATEWAY_UNAVAILABLE (secret belum diisi)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /customer/orders/{number}:
     get:
@@ -596,8 +597,10 @@ components:
       enum: [pending, awaiting_verification, paid, rejected, expired, failed, cancelled]
     CheckoutInput:
       type: object
-      required: [items, paymentMethodCode]
+      required: [paymentMethodCode]
+      description: 'items wajib kecuali rfqOfferId diisi (ASUMSI A-106)'
       properties:
+        rfqOfferId: { type: integer, nullable: true, description: 'ASUMSI A-106: checkout putaran penawaran harga RFQ berstatus accepted; item, harga satuan, dan kategori dari penawaran (items diabaikan); satu order per penawaran' }
         items:
           type: array
           minItems: 1
@@ -785,6 +788,7 @@ components:
       description: Lampiran admin (ASUMSI A-74); berkas privat diunduh lewat GET /files/{media} oleh admin atau pemilik order
       properties:
         id: { type: integer }
+        kind: { type: string, enum: [general, signed_invoice], description: 'ASUMSI A-103: signed_invoice = scan invoice bertanda tangan (tampil di Order.signedInvoice, tidak di attachments[])' }
         label: { type: string, nullable: true }
         file: { type: object, nullable: true, properties: { mediaId: { type: integer }, url: { type: string }, originalName: { type: string }, mime: { type: string }, size: { type: integer } } }
         at: { type: string, format: date-time }
@@ -948,8 +952,11 @@ components:
         timeline: { type: array, items: { $ref: '#/components/schemas/OrderTimelineEntry' } }
         trackingUpdates: { type: array, items: { $ref: '#/components/schemas/TrackingUpdate' } }
         canAddTracking: { type: boolean, description: 'true hanya saat status shipped dan bukan order Loco' }
-        attachments: { type: array, items: { $ref: '#/components/schemas/OrderAttachment' } }
-        canAttach: { type: boolean, description: 'true untuk order yang sudah dibayar (paid … completed)' }
+        attachments: { type: array, items: { $ref: '#/components/schemas/OrderAttachment' }, description: 'lampiran kind general saja' }
+        canAttach: { type: boolean, description: 'true untuk order yang sudah dibayar (paid … completed); berlaku juga untuk unggah invoice bertanda tangan' }
+        signedInvoice: { allOf: [{ $ref: '#/components/schemas/OrderAttachment' }], nullable: true, description: 'ASUMSI A-103: scan invoice bertanda tangan (satu per order); null bila belum diunggah' }
+        rfqOffer: { type: object, nullable: true, description: 'ASUMSI A-106: penawaran harga RFQ asal order; null untuk order dari keranjang', properties: { offerId: { type: integer }, round: { type: integer, nullable: true }, rfqNumber: { type: string, nullable: true, example: RFQ-202611-0002 } } }
+        category: { type: object, nullable: true, description: 'ASUMSI A-102: kategori produk order (prefix invoice); null untuk order lama campuran', properties: { id: { type: integer }, slug: { type: string }, name: { $ref: '#/components/schemas/I18n' } } }
         proforma: { allOf: [{ $ref: '#/components/schemas/Proforma' }], nullable: true, description: 'proforma invoice yang bisa diedit admin (PUT /admin/orders/{number}/proforma, ASUMSI A-88); null sebelum pertama disimpan' }
         canEditProforma: { type: boolean, description: 'false hanya untuk order cancelled/expired; FE memutuskan kapan menampilkan proforma (order ekspor)' }
         canCancel: { type: boolean, description: 'true untuk awaiting_freight dan pending_payment' }

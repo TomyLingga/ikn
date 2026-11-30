@@ -225,7 +225,7 @@ class ProductAdminTest extends TestCase
             ->assertJsonPath('data.0.slug', 'aktif')
             ->assertJsonPath('data.0.productCount', 1);
 
-        $this->actingAs($this->adminWith(['categories']))->postJson('/api/v1/admin/categories', ['name' => ['id' => 'Barang Karet']])
+        $this->actingAs($this->adminWith(['categories']))->postJson('/api/v1/admin/categories', ['name' => ['id' => 'Barang Karet'], 'invoicePrefix' => 'PMS/X/INV/RA'])
             ->assertStatus(201)->assertJsonPath('data.slug', 'barang-karet')->assertJsonPath('data.name.en', 'Barang Karet');
     }
 

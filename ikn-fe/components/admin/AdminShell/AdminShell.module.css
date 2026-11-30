@@ -226,33 +226,53 @@
   font-weight: 600;
 }
 
+/* Tombol keluar (2026-11-30): bahasa visual admin (sans, huruf biasa, ikon logout), nada merah saat hover/fokus. */
+.sidebarFoot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
 .logout {
   width: 100%;
-  min-height: 44px;
+  min-height: 42px;
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: auto;
-  padding: 11px 12px;
-  border: 0;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--adm-r, 8px);
+  background: transparent;
   color: var(--ink-soft);
   cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  flex-shrink: 0;
-  transition: color 0.2s var(--ease), background 0.2s var(--ease);
-}
-
-.logout:hover {
-  color: #b23c32;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  transition: color 0.18s var(--ease), background 0.18s var(--ease), border-color 0.18s var(--ease);
 }
 
 .logout svg {
-  transform: rotate(180deg);
+  flex: none;
+}
+
+.logout:hover,
+.logout:focus-visible {
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  background: var(--red-tint);
+  color: var(--red);
+}
+
+.logout:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+.logout:active {
+  transform: translateY(1px);
 }
 
 /* Collapse State: hanya ikon menu; klik ikon melebarkan sidebar dan membuka menunya. */
@@ -293,6 +313,11 @@
 .collapsed .logout {
   justify-content: center;
   padding-inline: 0;
+}
+
+.collapsed .logout {
+  width: 42px;
+  margin-inline: auto;
 }
 
 .collapsed .menuHasActive {
@@ -433,6 +458,10 @@
   .collapsed .logout {
     padding-inline: 12px;
     justify-content: flex-start;
+  }
+
+  .collapsed .logout {
+    width: 100%;
   }
 
   .collapsed .menuHasActive {

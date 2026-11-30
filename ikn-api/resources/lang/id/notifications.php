@@ -55,6 +55,10 @@ return [
             'title' => 'Dokumen pesanan baru',
             'body' => 'Kami melampirkan ":label" pada pesanan :number.',
         ],
+        'signed_invoice' => [
+            'title' => 'Invoice bertanda tangan tersedia',
+            'body' => 'Scan invoice :invoice bertanda tangan untuk pesanan :number bisa diunduh di halaman pesanan.',
+        ],
         'tracking' => [
             'title' => 'Kabar pengiriman',
             'body' => 'Pesanan :number: :note',
@@ -193,11 +197,73 @@ return [
             'title' => 'Pendaftaran customer baru',
             'body' => ':who mendaftar dan menunggu persetujuan.',
         ],
+        // Permintaan penawaran, sampel, dan pesan kontak (ASUMSI A-100, A-101).
+        'quote_request_new' => [
+            'title' => 'Permintaan penawaran baru',
+            'body' => ':company mengirim permintaan penawaran :number.',
+        ],
+        'sample_request_new' => [
+            'title' => 'Permintaan sampel baru',
+            'body' => ':company mengirim permintaan sampel :number.',
+        ],
+        'contact_message_new' => [
+            'title' => 'Pesan kontak baru',
+            'body' => ':name mengirim pesan: :subject',
+        ],
+        // Penawaran harga RFQ (ASUMSI A-106).
+        'rfq_offer_accepted' => [
+            'title' => 'Penawaran harga disetujui',
+            'body' => ':company menyetujui penawaran :number. Menunggu checkout.',
+        ],
+        'rfq_offer_rejected' => [
+            'title' => 'Penawaran harga ditolak',
+            'body' => ':company menolak penawaran :number: :reason',
+        ],
+        'rfq_offer_countered' => [
+            'title' => 'Harga balasan penawaran',
+            'body' => ':company mengajukan harga balasan :total untuk :number.',
+        ],
+        'rfq_offer_expired' => [
+            'title' => 'Penawaran harga kedaluwarsa',
+            'body' => 'Penawaran putaran :round untuk :number lewat masa berlaku. Perpanjang atau kirim penawaran baru.',
+        ],
+    ],
+
+    // Permintaan penawaran/sampel milik customer (ASUMSI A-100).
+    'request' => [
+        'status_changed' => [
+            'title' => 'Status permintaan :number',
+            'body' => 'Permintaan :number sekarang berstatus :status.',
+        ],
+        // Penawaran harga RFQ (ASUMSI A-106).
+        'offer_sent' => [
+            'title' => 'Penawaran harga :number',
+            'body' => 'Penawaran harga :total untuk :number berlaku sampai :until. Setujui, tolak, atau ajukan harga balasan.',
+        ],
+        'offer_revised' => [
+            'title' => 'Penawaran harga baru :number',
+            'body' => 'Penawaran baru :total untuk :number berlaku sampai :until.',
+        ],
+        'offer_extended' => [
+            'title' => 'Penawaran :number diperpanjang',
+            'body' => 'Penawaran untuk :number kini berlaku sampai :until.',
+        ],
+        'offer_counter_accepted' => [
+            'title' => 'Harga balasan disetujui',
+            'body' => 'Harga balasan Anda untuk :number disetujui. Checkout sebelum :until.',
+        ],
+        'offer_expired' => [
+            'title' => 'Penawaran :number kedaluwarsa',
+            'body' => 'Penawaran untuk :number lewat masa berlaku. Hubungi kami bila masih dibutuhkan.',
+        ],
     ],
 
     'tracking_not_allowed' => 'Catatan perjalanan hanya bisa diubah saat order berstatus dikirim.',
+    'chat_attachment_preview' => 'Lampiran: :name',
     'chat_context_invalid' => 'Produk atau pesanan yang dirujuk tidak ditemukan.',
     'chat_customer_invalid' => 'Customer tidak ditemukan.',
+    'chat_attachment_rate_limited' => 'Terlalu banyak berkas dikirim dalam waktu singkat. Coba lagi dalam :seconds detik.',
+    'chat_attachment_quota' => 'Batas lampiran percakapan ini untuk 24 jam sudah tercapai (:count berkas atau :mb MB). Kirim pesan teks, atau masuk ke akun untuk mengirim berkas lagi.',
     'chat_edit_window_passed' => 'Pesan hanya bisa diedit atau ditarik dalam :seconds detik setelah dikirim. Batas waktunya sudah lewat.',
     'chat_message_retracted' => 'Pesan ini sudah ditarik.',
     'chat_message_not_yours' => 'Anda hanya bisa mengedit atau menarik pesan yang Anda kirim sendiri.',

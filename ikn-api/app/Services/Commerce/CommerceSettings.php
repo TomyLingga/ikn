@@ -21,7 +21,8 @@ class CommerceSettings
         'price_includes_tax' => ['bool', null, null],
         'auto_complete_days' => ['int', 0, 90],
         'reminder_hours_before_due' => ['int', 0, 168],
-        // Teks invoice (string, max = panjang maksimum).
+        // Teks invoice (string, max = panjang maksimum). invoice_prefix = cadangan internal untuk order tanpa kategori
+        // (order campuran lama); tidak tampil di API/admin sejak 2026-11-30 karena prefix diatur per kategori (A-102).
         'invoice_prefix' => ['string', 1, 40],
         'invoice_signer_name' => ['string', 0, 120],
         'invoice_signer_title' => ['string', 0, 120],
@@ -36,6 +37,13 @@ class CommerceSettings
         // awaiting_freight tanpa kesepakatan sebelum dibatalkan otomatis (hari).
         'freight_quote_valid_days' => ['int', 1, 90],
         'freight_quote_max_days' => ['int', 1, 365],
+        // Penawaran harga RFQ (ASUMSI A-106): masa berlaku bawaan penawaran admin dan batas terjauh valid_until (hari).
+        'rfq_offer_valid_days' => ['int', 1, 90],
+        'rfq_offer_max_days' => ['int', 1, 365],
+        // Voucher boleh dipakai di order dari penawaran harga RFQ (bawaan true, 2026-11-30); mati = 409 VOUCHER_INVALID reason rfq_offer.
+        'rfq_offer_allow_voucher' => ['bool', null, null],
+        // Satu order boleh berisi produk dari beberapa pabrik asal (bawaan true, A-90); mati = 422 MIXED_FACTORIES (FactoryOrderRule).
+        'allow_multi_factory_orders' => ['bool', null, null],
         // Termin pembayaran (ASUMSI A-97): pengingat otomatis orders:installment-remind. N hari sebelum jatuh tempo
         // (sekali) dan tiap N hari selama terlambat; 0 = pengingat jenis itu dimatikan.
         'installment_remind_before_days' => ['int', 0, 60],
@@ -50,7 +58,6 @@ class CommerceSettings
         'priceIncludesTax' => 'price_includes_tax',
         'autoCompleteDays' => 'auto_complete_days',
         'reminderHoursBeforeDue' => 'reminder_hours_before_due',
-        'invoicePrefix' => 'invoice_prefix',
         'invoiceSignerName' => 'invoice_signer_name',
         'invoiceSignerTitle' => 'invoice_signer_title',
         'invoiceCc' => 'invoice_cc',
@@ -59,6 +66,10 @@ class CommerceSettings
         'exportPaymentDueHours' => 'export_payment_due_hours',
         'freightQuoteValidDays' => 'freight_quote_valid_days',
         'freightQuoteMaxDays' => 'freight_quote_max_days',
+        'rfqOfferValidDays' => 'rfq_offer_valid_days',
+        'rfqOfferMaxDays' => 'rfq_offer_max_days',
+        'rfqOfferAllowVoucher' => 'rfq_offer_allow_voucher',
+        'allowMultiFactoryOrders' => 'allow_multi_factory_orders',
         'installmentRemindBeforeDays' => 'installment_remind_before_days',
         'installmentRemindOverdueDays' => 'installment_remind_overdue_days',
     ];

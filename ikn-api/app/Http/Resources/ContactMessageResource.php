@@ -18,6 +18,12 @@ class ContactMessageResource extends JsonResource
             'message' => $this->message,
             'meta' => $this->meta,
             'readAt' => optional($this->read_at)->toApiString(),
+            'status' => $this->status,
+            'statusNote' => $this->status_note,
+            'statusChangedAt' => optional($this->status_changed_at)->toApiString(),
+            'statusChangedBy' => $this->relationLoaded('statusChanger') && $this->statusChanger
+                ? ['id' => $this->statusChanger->id, 'name' => $this->statusChanger->name]
+                : null,
             'createdAt' => optional($this->created_at)->toApiString(),
         ];
     }

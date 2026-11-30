@@ -8,6 +8,8 @@
 // syarat pembayaran wajib (config.paymentTerms), hanya rekening USD, tanpa voucher dan kode unik, batas bayar ekspor.
 // Term CIF (ASUMSI A-89, `requiresDestinationPort`): langkah "Pelabuhan tujuan" (PortPicker) di antara serah terima dan
 // pembayaran; ongkir belum ada (warning `freight_quote_pending`), order lahir `awaiting_freight` dan admin menawarkan ongkir.
+// Penawaran harga RFQ (ASUMSI A-106, `?offer=<id>&rfq=<nomor>`): item dan harga satuan dari penawaran yang diterima
+// (server mengabaikan item klien), tidak bisa diubah dan tidak dicampur isi keranjang; keranjang localStorage tidak disentuh.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -29,10 +31,28 @@ import { api, ApiError, errorMessage, fieldErrors } from '@/lib/api';
 import { tr } from '@/lib/cms';
 import { formatDate, formatMoney, isUsd } from '@/lib/format';
 import { openCartDrawer, useShopPaths } from '@/lib/shop';
-import type { AssignedVoucher, BankAccountInfo, CommerceConfig, Currency, CustomerAddress, FactoryPickupPoint, InsufficientStockItem, Order, QuoteResult } from '@/lib/types';
+import { cartGroupLabel, cartGroupQuery, findCartGroup, type CartGroup } from '@/lib/cart-categories';
+import type { AssignedVoucher, BankAccountInfo, CartItem, CommerceConfig, Currency, CustomerAddress, FactoryPickupPoint, InsufficientStockItem, Order, QuoteItem, QuoteResult } from '@/lib/types';
+import { requestTrackHref } from '@/lib/requests';
 import { freightQuotePendingText, hasMultipleOrigins, joinNames, pickupItemNames, pickupPointName, shippingBreakdownText, shippingOriginText } from '@/lib/commerce';
 
 type Step = 'term' | 'port' | 'address' | 'shipping' | 'payment' | 'review';
+
+/** Baris quote penawaran RFQ ditampilkan seperti item keranjang (hanya untuk ringkasan; tidak masuk CartProvider). */
+function offerItem(item: QuoteItem, currency: Currency): CartItem {
+  return {
+    productId: item.productId,
+    slug: item.productSlug,
+    code: item.code,
+    name: item.name,
+    unit: item.unit,
+    image: item.image,
+    qty: item.qty,
+    moq: item.moq,
+    unitPrice: item.unitPrice,
+    currency,
+  };
+}
 
 function newIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -49,6 +69,7 @@ const voucherReasons: Record<string, { id: string; en: string }> = {
   per_user_limit: { id: 'Batas pemakaian voucher untuk akun Anda sudah tercapai.', en: 'You have reached the usage limit for this voucher.' },
   min_subtotal: { id: 'Subtotal belum memenuhi minimum belanja voucher.', en: 'Subtotal does not meet the voucher minimum.' },
   scope: { id: 'Voucher tidak berlaku untuk produk di keranjang.', en: 'Voucher does not apply to the products in your cart.' },
+  rfq_offer: { id: 'Voucher tidak bisa dipakai untuk pesanan dari penawaran harga.', en: 'Vouchers cannot be used on orders from a price offer.' },
   currency: { id: 'Voucher tidak berlaku untuk pesanan dalam USD.', en: 'Vouchers do not apply to USD orders.' },
 };
 
@@ -98,10 +119,37 @@ function PageHead({ title, t }: { title: string; t: (id: string, en: string) => 
 export default function CheckoutPage() {
   const router = useRouter();
   const shop = useShopPaths();
-  const { items, clear, ready, syncQuote } = useCart();
+  const { items: cartItems, removeMany, ready, syncQuote, regroupFromError, notice: cartNotice, dismissNotice, groups: cartGroups } = useCart();
   const { customer, ready: authReady } = useAuth();
   const { lang } = useLang();
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
+
+  // Penawaran RFQ dibaca dari query string setelah mount (tanpa useSearchParams agar halaman tidak butuh Suspense).
+  const [offer, setOffer] = useState<{ id: number; rfq: string } | null>(null);
+  const [offerParsed, setOfferParsed] = useState(false);
+  const [offerItems, setOfferItems] = useState<CartItem[]>([]);
+  // Keranjang multi kategori (2026-11-30): checkout satu kelompok (`?category=<slug>[&factory=<kode>]`); tanpa parameter
+  // atau parameter tidak cocok = kelompok pertama dengan pilihan kelompok lain. Item kelompok lain tetap di keranjang.
+  const [groupParam, setGroupParam] = useState<{ category: string | null; factory: string | null }>({ category: null, factory: null });
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = Number(params.get('offer'));
+    if (Number.isInteger(id) && id > 0) setOffer({ id, rfq: (params.get('rfq') || '').toUpperCase() });
+    setGroupParam({ category: params.get('category'), factory: params.get('factory') });
+    setOfferParsed(true);
+  }, []);
+  const offerMode = offer !== null;
+  const multiGroup = !offerMode && cartGroups.length > 1;
+  const activeGroup: CartGroup | null = multiGroup ? findCartGroup(cartGroups, groupParam.category, groupParam.factory) ?? cartGroups[0] ?? null : null;
+  const items = offerMode ? offerItems : activeGroup ? activeGroup.items : cartItems;
+  const selectGroup = (group: CartGroup) => {
+    setGroupParam({ category: group.category?.slug ?? null, factory: group.factory?.code ?? null });
+    try {
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}?${cartGroupQuery(group)}`);
+    } catch {
+      // URL tidak bisa diganti (jarang): pilihan tetap berlaku di halaman ini.
+    }
+  };
 
   const [step, setStep] = useState<Step>('term');
   const [addresses, setAddresses] = useState<CustomerAddress[] | null>(null);
@@ -139,7 +187,7 @@ export default function CheckoutPage() {
   const idempotencyBody = useRef<string>('');
 
   const isActive = customer?.status === 'active';
-  const itemsKey = items.map((i) => `${i.slug}:${i.qty}`).join('|');
+  const itemsKey = offer ? `offer:${offer.id}` : items.map((i) => `${i.slug}:${i.qty}`).join('|');
 
   // Cara serah terima: daftar aktif dari config; tanpa daftar (server lama) = alur zona seperti dulu tanpa deliveryTermCode.
   const terms = useMemo(() => config?.deliveryTerms || [], [config]);
@@ -155,6 +203,8 @@ export default function CheckoutPage() {
   // Mata uang: dari quote bila ada, selain itu dari config (pasar customer); tamu/lokal = IDR.
   const currency: Currency = (quote?.currency ?? config?.currency ?? customer?.currency ?? 'IDR') === 'USD' ? 'USD' : 'IDR';
   const usd = isUsd(currency);
+  // Voucher: hanya rupiah, dan untuk checkout penawaran hanya bila setting rfqOfferAllowVoucher menyala.
+  const voucherAllowed = !usd && !(offerMode && config?.rfqOfferAllowVoucher === false);
   const exportMarket = config?.market === 'export' || customer?.market === 'export';
   const fmt = (value: number | null | undefined) => formatMoney(value, currency);
   // Order USD hanya transfer manual (ASUMSI A-86); rekening disaring per mata uang.
@@ -212,14 +262,15 @@ export default function CheckoutPage() {
 
   // Quote ulang setiap kali item/term/alamat/tarif/metode/voucher berubah. Menunggu config agar term awal ikut terkirim.
   useEffect(() => {
-    if (!customer || !isActive || !ready || !config || items.length === 0 || (usesZone && !addressId)) return;
+    if (!customer || !isActive || !ready || !offerParsed || !config || (!offerMode && items.length === 0) || (usesZone && !addressId)) return;
     let active = true;
     setQuoting(true);
     setQuoteError('');
     api<QuoteResult>('/cart/quote', {
       method: 'POST',
       body: {
-        items: items.map((i) => ({ productSlug: i.slug, qty: i.qty })),
+        items: offer ? undefined : items.map((i) => ({ productSlug: i.slug, qty: i.qty })),
+        rfqOfferId: offer?.id,
         deliveryTermCode: deliveryTermCode || undefined,
         paymentTermCode: paymentTermCode || undefined,
         addressId: usesZone ? addressId : undefined,
@@ -232,7 +283,8 @@ export default function CheckoutPage() {
       .then((res) => {
         if (!active) return;
         setQuote(res);
-        syncQuote(res);
+        if (offer) setOfferItems(res.items.map((item) => offerItem(item, res.currency)));
+        else syncQuote(res);
         setVoucherError('');
         setFormErrors({});
         if (!usesZone) return;
@@ -243,6 +295,12 @@ export default function CheckoutPage() {
       })
       .catch((err) => {
         if (!active) return;
+        // Produk dipindah kategori/pabrik setelah masuk keranjang (422 MIXED_*): keranjang disusun ulang dari meta server,
+        // item kelompok ini berubah sehingga quote berjalan lagi. Penolakan berulang tetap tampil sebagai galat.
+        if (!offer && regroupFromError(err)) {
+          setQuote(null);
+          return;
+        }
         if (err instanceof ApiError && err.code === 'VOUCHER_INVALID') {
           const reason = String(err.meta?.reason || '');
           const mapped = voucherReasons[reason];
@@ -266,7 +324,7 @@ export default function CheckoutPage() {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemsKey, deliveryTermCode, paymentTermCode, usesZone, addressId, shippingRateId, paymentMethodCode, bankAccountId, voucherCode, customer?.id, isActive, ready, !!config]);
+  }, [itemsKey, deliveryTermCode, paymentTermCode, usesZone, addressId, shippingRateId, paymentMethodCode, bankAccountId, voucherCode, customer?.id, isActive, ready, offerParsed, !!config]);
 
   const selectedAddress = useMemo(() => addresses?.find((a) => a.id === addressId) || null, [addresses, addressId]);
   const selectedMethod = useMemo(() => methods.find((m) => m.code === paymentMethodCode) || null, [methods, paymentMethodCode]);
@@ -301,14 +359,15 @@ export default function CheckoutPage() {
     setFormErrors({});
     setStockIssues([]);
     const body = {
-      items: items.map((i) => ({ productSlug: i.slug, qty: i.qty })),
+      items: offer ? undefined : items.map((i) => ({ productSlug: i.slug, qty: i.qty })),
+      rfqOfferId: offer?.id,
       deliveryTermCode: deliveryTermCode || undefined,
       paymentTermCode: paymentTermCode || undefined,
       addressId: usesZone ? addressId : undefined,
       shippingRateId: usesZone ? shippingRateId : undefined,
       paymentMethodCode,
       bankAccountId: needsBank ? bankAccountId : undefined,
-      voucherCode: usd ? undefined : voucherCode || undefined,
+      voucherCode: voucherAllowed ? voucherCode || undefined : undefined,
       note: note.trim() || undefined,
       destinationPort: needsPort ? destinationPort : undefined,
     };
@@ -321,13 +380,17 @@ export default function CheckoutPage() {
         headers: { 'Idempotency-Key': idempotencyKey.current },
         body,
       });
-      clear();
+      // Hanya item kelompok yang dipesan yang keluar dari keranjang; checkout penawaran tidak menyentuh keranjang.
+      if (!offer) removeMany(items.map((i) => i.slug));
       idempotencyKey.current = newIdempotencyKey();
       idempotencyBody.current = '';
       // Di portal langsung ke detail pesanan (instruksi bayar + unggah bukti ada di sana); di situs publik ke halaman sukses.
       router.push(shop.portal ? `${shop.order(order.number)}?placed=1` : `/checkout/success/${encodeURIComponent(order.number)}`);
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'INSUFFICIENT_STOCK') {
+      if (!offer && regroupFromError(err)) {
+        // Tidak dikirim ulang otomatis: customer memeriksa ringkasan kelompok yang baru dulu.
+        setSubmitError(t('Kategori atau pabrik beberapa produk berubah. Periksa ringkasan pesanan, lalu kirim lagi.', 'Some products changed category or factory. Check the order summary, then place the order again.'));
+      } else if (err instanceof ApiError && err.code === 'INSUFFICIENT_STOCK') {
         const list = (err.meta?.items as InsufficientStockItem[] | undefined) || [];
         setStockIssues(list);
         setSubmitError(err.message || t('Stok tidak mencukupi.', 'Insufficient stock.'));
@@ -358,7 +421,7 @@ export default function CheckoutPage() {
   const fieldError = (key: string) => (formErrors[key] ? <p className="form-error" role="alert">{formErrors[key]}</p> : null);
 
   // ---- Guard & state kosong ----
-  if (!authReady || !ready) {
+  if (!authReady || !ready || !offerParsed) {
     return (
       <>
         <PageHead title="Checkout." t={t} />
@@ -402,7 +465,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (items.length === 0) {
+  if (!offerMode && items.length === 0) {
     return (
       <>
         <PageHead title="Checkout." t={t} />
@@ -488,6 +551,49 @@ export default function CheckoutPage() {
           </ol>
 
           {loadError && <p className="form-error" role="alert">{loadError}</p>}
+          {!offerMode && cartNotice && (
+            <p className="cart-notice" role="status">
+              <span>{cartNotice}</span>
+              <button type="button" onClick={dismissNotice}>{t('Tutup', 'Dismiss')}</button>
+            </p>
+          )}
+          {multiGroup && activeGroup && (
+            <div className="co-group" role="region" aria-label={t('Kategori yang di-checkout', 'Category being checked out')}>
+              <p className="co-group-title">
+                <Icon name="package" size={18} />
+                {t('Checkout', 'Checking out')}: {cartGroupLabel(activeGroup, lang)}
+              </p>
+              <p className="co-group-note">
+                {t(
+                  'Keranjang Anda berisi beberapa kategori. Setiap kategori dipesan terpisah dengan invoice sendiri. Produk kategori lain tetap di keranjang dan bisa di-checkout sesudahnya.',
+                  'Your cart has more than one category. Each category is ordered separately with its own invoice. Products from the other categories stay in your cart for a later checkout.',
+                )}
+              </p>
+              <div className="co-group-switch" role="group" aria-label={t('Pilih kategori', 'Choose category')}>
+                {cartGroups.map((group) => (
+                  <button key={group.key || 'other'} type="button" aria-pressed={group.key === activeGroup.key} onClick={() => selectGroup(group)} disabled={submitting}>
+                    {cartGroupLabel(group, lang)} ({group.items.length})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {offer && (
+            <div className="co-offer-note" role="note">
+              <Icon name="tag" size={16} />
+              <p>
+                <b>{t('Checkout penawaran', 'Checking out offer')} {offer.rfq}</b>
+                {t(
+                  'Produk, jumlah, dan harga satuan mengikuti penawaran yang Anda setujui dan tidak bisa diubah. Isi keranjang tidak ikut dipesan.',
+                  'Products, quantities, and unit prices follow the offer you accepted and cannot be changed. Your cart is not included.',
+                )}{' '}
+                {offer.rfq && <Link href={requestTrackHref(true, offer.rfq)}>{t('Lihat penawaran', 'View offer')}</Link>}
+              </p>
+            </div>
+          )}
+          {offer && !quote && quoteError && (
+            <p className="form-error" role="alert">{quoteError}</p>
+          )}
 
           <div className="co-grid">
             <div className="co-main">
@@ -822,8 +928,8 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="co-block">
-                    <h2 className="h3 pd-sec-title">{usd ? t('Catatan', 'Note') : t('Voucher & catatan', 'Voucher & note')}</h2>
-                    {!usd && (
+                    <h2 className="h3 pd-sec-title">{voucherAllowed ? t('Voucher & catatan', 'Voucher & note') : t('Catatan', 'Note')}</h2>
+                    {voucherAllowed && (
                     <div className="co-voucher">
                       <input
                         value={voucherInput}
@@ -843,7 +949,7 @@ export default function CheckoutPage() {
                       )}
                     </div>
                     )}
-                    {!usd && myVouchers.length > 0 && !quote?.voucher && (
+                    {voucherAllowed && myVouchers.length > 0 && !quote?.voucher && (
                       <div className="co-my-vouchers">
                         <span className="label">{t('Voucher untuk Anda', 'Vouchers for you')}</span>
                         <div className="co-my-voucher-list">
@@ -871,7 +977,7 @@ export default function CheckoutPage() {
                         </div>
                       </div>
                     )}
-                    {!usd && voucherError && <p className="form-error" role="alert">{voucherError}</p>}
+                    {voucherAllowed && voucherError && <p className="form-error" role="alert">{voucherError}</p>}
                     {quote?.voucher && (
                       <p className="proof-done">
                         <Icon name="check" size={16} /> {t('Voucher', 'Voucher')} <strong>{quote.voucher.code}</strong> {t('dipakai', 'applied')}: −{fmt(quote.discountTotal)}

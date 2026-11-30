@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Spinner from '@/components/Spinner';
-import { AdminCard, AdminPageHead } from '@/components/admin/AdminPage';
+import { AdminCard, AdminPageHead, type AdminCardCollapse } from '@/components/admin/AdminPage';
 import { ColorInput, I18nInput, ListField, MediaPicker, firstError, type FieldErrors } from '@/components/admin/cms';
 import MailSettingsCard from '@/components/admin/MailSettingsCard';
 import MapSettingsCard from '@/components/admin/MapSettingsCard';
+import NumberInput from '@/components/NumberInput';
 import { useLang } from '@/components/LanguageProvider';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { EMPTY_MAIL_SETTINGS, type MailSettings, type SiteSettings, type WhatsAppContact, type AuthSlide } from '@/lib/cms';
@@ -22,6 +23,56 @@ type ThemePatch = Partial<ThemeSettings>;
 const emptyContact = { whatsapp: '', whatsapp_message: { id: '', en: '' }, whatsapp_contacts: [] as WhatsAppContact[] };
 const emptyAnalytics = { ga_measurement_id: '', gsc_verification: '' };
 const emptyTheme: ThemeSettings = { ...THEME_DEFAULTS };
+/** Bawaan batas lampiran chat (KB), sama dengan SettingsService `chat.attachment_max_kb`. */
+const CHAT_ATTACHMENT_DEFAULT_KB = 5120;
+
+// Kartu yang bisa dilipat (2026-11-30). id = tujuan tautan /admin/site-settings#<id>; groups = kunci teratas payload
+// PUT yang diedit di kartu itu (dipakai untuk penanda "Belum disimpan" dan membuka kartu yang berisi galat 422).
+const CARDS = [
+  { id: 'perusahaan', groups: ['company'] },
+  { id: 'footer', groups: ['site'] },
+  { id: 'seo', groups: ['seo'] },
+  { id: 'chat', groups: ['contact', 'analytics', 'chat'] },
+  { id: 'login', groups: ['auth'] },
+  { id: 'tema', groups: ['theme'] },
+  { id: 'invoice', groups: ['invoice'] },
+  { id: 'email', groups: ['mail'] },
+  { id: 'peta', groups: ['maps'] },
+] as const;
+type CardId = (typeof CARDS)[number]['id'];
+const CARD_IDS = CARDS.map((card) => card.id) as CardId[];
+const OPEN_STORAGE_KEY = 'ikn-admin-settings-open';
+
+function isCardId(value: string): value is CardId {
+  return (CARD_IDS as string[]).includes(value);
+}
+
+function readOpenCards(): CardId[] | null {
+  try {
+    const raw = window.localStorage.getItem(OPEN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is CardId => typeof id === 'string' && isCardId(id)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOpenCards(ids: CardId[]) {
+  try {
+    window.localStorage.setItem(OPEN_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Penyimpanan diblokir (mode privat): kartu tetap bisa dibuka, hanya tidak diingat.
+  }
+}
+
+function groupSnapshot(settings: SiteSettings | null, groups: readonly string[]): string {
+  if (!settings) return '';
+  const record = settings as unknown as Record<string, unknown>;
+  return JSON.stringify(groups.map((group) => record[group] ?? null));
+}
+
+const short = (text: string, max = 70) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 // Site settings (GET/PUT /admin/site-settings): company identity, footer texts, default SEO.
 export default function AdminSiteSettings() {
@@ -35,11 +86,20 @@ export default function AdminSiteSettings() {
   const [saving, setSaving] = useState(false);
   // Naik tiap simpan berhasil: kartu Peta memuat ulang lapisan yang berlaku di situs.
   const [mapsVersion, setMapsVersion] = useState(0);
+  // Nilai terakhir dari server, pembanding penanda "Belum disimpan" per kartu.
+  const [saved, setSaved] = useState<SiteSettings | null>(null);
+  // Kartu terbuka (bawaan: kartu pertama) dan kartu yang pernah dibuka (isinya tetap terpasang setelah dilipat lagi,
+  // jadi isian yang belum disimpan tidak hilang).
+  const [openCards, setOpenCards] = useState<CardId[]>(['perusahaan']);
+  const [mountedCards, setMountedCards] = useState<CardId[]>(['perusahaan']);
+  const restored = useRef(false);
 
   const load = useCallback(async () => {
     setError('');
     try {
-      setSettings(await api<SiteSettings>('/admin/site-settings'));
+      const data = await api<SiteSettings>('/admin/site-settings');
+      setSettings(data);
+      setSaved(data);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -50,6 +110,47 @@ export default function AdminSiteSettings() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const setOpen = useCallback((next: CardId[], remember = true) => {
+    setOpenCards(next);
+    setMountedCards((current) => Array.from(new Set([...current, ...next])));
+    if (remember) writeOpenCards(next);
+  }, []);
+
+  const toggleCard = (id: CardId) => setOpen(openCards.includes(id) ? openCards.filter((c) => c !== id) : [...openCards, id]);
+
+  // Tautan #id membuka kartu itu dan menggulir ke sana; selain itu pulihkan kartu terbuka dari localStorage.
+  const openFromHash = useCallback(() => {
+    const id = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+    if (!isCardId(id)) return false;
+    setOpenCards((current) => (current.includes(id) ? current : [...current, id]));
+    setMountedCards((current) => (current.includes(id) ? current : [...current, id]));
+    window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (!settings || restored.current) return;
+    restored.current = true;
+    const stored = readOpenCards();
+    if (stored) setOpen(stored, false);
+    openFromHash();
+  }, [settings, setOpen, openFromHash]);
+
+  useEffect(() => {
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, [openFromHash]);
+
+  // Galat 422: buka kartu yang memuat field bermasalah agar pesannya terlihat.
+  useEffect(() => {
+    const keys = Object.keys(errors);
+    if (!keys.length) return;
+    const withErrors = CARDS.filter((card) => keys.some((key) => card.groups.some((group) => key === group || key.startsWith(`${group}.`)))).map((card) => card.id);
+    if (withErrors.length) setOpen(Array.from(new Set([...openCards, ...withErrors])), false);
+    // openCards sengaja tidak ikut dependensi: hanya bereaksi pada galat baru.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errors, setOpen]);
 
   useEffect(() => {
     if (!notice) return;
@@ -106,11 +207,13 @@ export default function AdminSiteSettings() {
           theme: settings.theme ?? emptyTheme,
           mail: settings.mail ?? EMPTY_MAIL_SETTINGS,
           maps: settings.maps ?? EMPTY_MAP_SETTINGS,
+          chat: { attachment_max_kb: settings.chat?.attachment_max_kb ?? CHAT_ATTACHMENT_DEFAULT_KB },
           invoice: { header_image: settings.invoice?.header_image?.id ?? null, footer_image: settings.invoice?.footer_image?.id ?? null },
           auth: { slides: (settings.auth?.slides ?? []).filter((s) => s.media?.id).map((s) => ({ mediaId: s.media.id, caption: s.caption, frame: s.frame ?? null })) },
         },
       });
       setSettings(saved);
+      setSaved(saved);
       // Peta di panel admin langsung memakai penyedia yang baru disimpan.
       resetMapTiles();
       setMapsVersion((n) => n + 1);
@@ -168,6 +271,55 @@ export default function AdminSiteSettings() {
     </label>
   );
 
+  const tx = (value: { id?: string; en?: string } | undefined | null) => (lang === 'en' ? value?.en || value?.id : value?.id || value?.en) || '';
+  const whatsappCount = (settings.contact?.whatsapp ? 1 : 0) + (settings.contact?.whatsapp_contacts?.length ?? 0);
+  const slideCount = (settings.auth?.slides ?? []).filter((slide) => slide.media?.id).length;
+  const mail = settings.mail ?? EMPTY_MAIL_SETTINGS;
+  const maps = settings.maps ?? EMPTY_MAP_SETTINGS;
+  const filled = (on: boolean) => (on ? t('ada', 'set') : t('kosong', 'empty'));
+  const swatches = (keys: (keyof ThemeSettings)[]) => (
+    <span className="admin-fold-swatches" aria-hidden="true">
+      {keys.map((key) => (
+        <i key={key} style={{ background: themeColor(theme, key) }} />
+      ))}
+    </span>
+  );
+  const summaries: Record<CardId, ReactNode> = {
+    perusahaan: short([settings.company.name, settings.company.location].filter(Boolean).join(' · ') || t('Belum diisi', 'Not set')),
+    footer: short(tx(settings.site.footer_headline) || t('Judul footer kosong', 'No footer headline')),
+    seo: short(tx(settings.seo.default_title) || t('Judul bawaan kosong', 'No default title')),
+    chat: short(
+      [
+        whatsappCount ? t(`${whatsappCount} nomor WhatsApp`, `${whatsappCount} WhatsApp number${whatsappCount > 1 ? 's' : ''}`) : t('WhatsApp kosong', 'No WhatsApp'),
+        settings.analytics?.ga_measurement_id ? `GA ${settings.analytics.ga_measurement_id}` : t('tanpa GA', 'no GA'),
+        `${t('lampiran chat', 'chat files')} ${Math.round((settings.chat?.attachment_max_kb ?? CHAT_ATTACHMENT_DEFAULT_KB) / 1024 * 10) / 10} MB`,
+      ].join(' · '),
+    ),
+    login: slideCount ? t(`${slideCount} foto/video`, `${slideCount} photo${slideCount > 1 ? 's' : ''}/video${slideCount > 1 ? 's' : ''}`) : t('Foto bawaan', 'Default photos'),
+    tema: (
+      <>
+        {t('Terang', 'Light')} {swatches(['light_base', 'light_ink', 'light_accent', 'light_soft'])} {t('Gelap', 'Dark')} {swatches(['dark_base', 'dark_ink', 'dark_accent', 'dark_deep'])}
+      </>
+    ),
+    invoice: `${t('Kop', 'Header')} ${filled(Boolean(settings.invoice?.header_image))} · ${t('kaki', 'footer')} ${filled(Boolean(settings.invoice?.footer_image))}`,
+    email:
+      mail.mode === 'off'
+        ? t('Mati, email tidak dikirim', 'Off, no emails sent')
+        : mail.mode === 'smtp'
+          ? short(`SMTP ${mail.host || t('(host kosong)', '(no host)')}${mail.from_address ? ` · ${mail.from_address}` : ''}`)
+          : t('Ikut konfigurasi server (.env)', 'Server configuration (.env)'),
+    peta: maps.provider === 'google' ? 'Google Maps' : maps.provider === 'custom' ? t('Layanan tile lain', 'Custom tile service') : t('Bawaan (OpenStreetMap + Esri)', 'Default (OpenStreetMap + Esri)'),
+  };
+  const fold = (id: CardId): AdminCardCollapse => ({
+    id,
+    open: openCards.includes(id),
+    onToggle: () => toggleCard(id),
+    summary: summaries[id],
+    dirty: groupSnapshot(settings, CARDS.find((card) => card.id === id)?.groups ?? []) !== groupSnapshot(saved, CARDS.find((card) => card.id === id)?.groups ?? []),
+    mounted: mountedCards.includes(id),
+  });
+  const allOpen = CARD_IDS.every((id) => openCards.includes(id));
+
   const textField = (label: string, key: 'name' | 'short' | 'parent' | 'since' | 'location') => (
     <label>
       <span className="field-label">{label}</span>
@@ -190,8 +342,21 @@ export default function AdminSiteSettings() {
       )}
       {error && <p className="form-error">{error}</p>}
 
-      <form onSubmit={(event) => void submit(event)} style={{ display: 'grid', gap: 22 }}>
-        <AdminCard title={t('Perusahaan', 'Company')}>
+      <form
+        onSubmit={(event) => void submit(event)}
+        // Field wajib di kartu yang dilipat: buka kartunya agar browser bisa menunjukkan field itu.
+        onInvalidCapture={(event) => {
+          const id = (event.target as HTMLElement).closest('[data-fold-card]')?.getAttribute('data-fold-card') ?? '';
+          if (isCardId(id) && !openCards.includes(id)) setOpen([...openCards, id], false);
+        }}
+        className="admin-fold-list"
+      >
+        <div className="admin-fold-bar">
+          <button type="button" className="btn btn-line btn-sm" onClick={() => setOpen(allOpen ? [] : [...CARD_IDS])} aria-controls={CARD_IDS.map((id) => `${id}-body`).join(' ')}>
+            {allOpen ? t('Tutup semua', 'Collapse all') : t('Buka semua', 'Expand all')}
+          </button>
+        </div>
+        <AdminCard title={t('Perusahaan', 'Company')} collapse={fold('perusahaan')}>
           <div className="admin-form">
             <div className="admin-form-row">
               {textField(t('Nama perusahaan', 'Company name'), 'name')}
@@ -222,7 +387,7 @@ export default function AdminSiteSettings() {
           </div>
         </AdminCard>
 
-        <AdminCard title={t('Footer situs', 'Site footer')}>
+        <AdminCard title={t('Footer situs', 'Site footer')} collapse={fold('footer')}>
           <div className="admin-form">
             <I18nInput
               label={t('Judul footer', 'Footer headline')}
@@ -271,7 +436,7 @@ export default function AdminSiteSettings() {
           </div>
         </AdminCard>
 
-        <AdminCard title={t('SEO bawaan', 'Default SEO')}>
+        <AdminCard title={t('SEO bawaan', 'Default SEO')} collapse={fold('seo')}>
           <div className="admin-form">
             <I18nInput
               label={t('Judul bawaan', 'Default title')}
@@ -294,7 +459,7 @@ export default function AdminSiteSettings() {
           </div>
         </AdminCard>
 
-        <AdminCard title={t('Kanal chat & analitik', 'Chat channel & analytics')}>
+        <AdminCard title={t('Kanal chat & analitik', 'Chat channel & analytics')} collapse={fold('chat')}>
           <div className="admin-form">
             <div className="admin-form-row">
               <label>
@@ -370,10 +535,27 @@ export default function AdminSiteSettings() {
               />
               {firstError(errors, 'analytics.gsc_verification') && <small className="cms-field-error">{firstError(errors, 'analytics.gsc_verification')}</small>}
             </label>
+            <label>
+              <span className="field-label">{t('Batas ukuran lampiran live chat (KB)', 'Live chat attachment size limit (KB)')}</span>
+              <NumberInput
+                min={100}
+                max={20480}
+                step={1}
+                value={settings.chat?.attachment_max_kb ?? CHAT_ATTACHMENT_DEFAULT_KB}
+                onChange={(e) => setSettings((s) => (s ? { ...s, chat: { attachment_max_kb: Math.round(Number(e.target.value) || 0) } } : s))}
+              />
+              <small className="admin-field-hint">
+                {t(
+                  'Berlaku untuk gambar (JPG, PNG, WEBP) dan PDF yang dilampirkan customer, tamu, dan admin di live chat. 1024 KB = 1 MB; batas server tetap berlaku.',
+                  'Applies to images (JPG, PNG, WEBP) and PDFs attached by customers, guests and admins in live chat. 1024 KB = 1 MB; the server limit still applies.',
+                )}
+              </small>
+              {firstError(errors, 'chat.attachment_max_kb') && <small className="cms-field-error">{firstError(errors, 'chat.attachment_max_kb')}</small>}
+            </label>
           </div>
         </AdminCard>
 
-        <AdminCard title={t('Halaman login', 'Login page')}>
+        <AdminCard title={t('Halaman login', 'Login page')} collapse={fold('login')}>
           <div className="admin-form">
             <p className="admin-field-hint">
               {t(
@@ -413,7 +595,7 @@ export default function AdminSiteSettings() {
           </div>
         </AdminCard>
 
-        <AdminCard title={t('Tema warna', 'Colour theme')}>
+        <AdminCard title={t('Tema warna', 'Colour theme')} collapse={fold('tema')}>
           <div className="admin-form">
             <p className="admin-field-hint">
               {t(
@@ -457,6 +639,7 @@ export default function AdminSiteSettings() {
         </AdminCard>
 
         <AdminCard
+          collapse={fold('invoice')}
           title={t('Kop & kaki invoice', 'Invoice letterhead')}
           desc={t(
             'Cetakan invoice memakai gambar kop (atas) dan kaki surat (bawah) selebar halaman A4, bukan teks yang dirender. Kosongkan untuk kembali ke kop/kaki dari teks.',
@@ -490,11 +673,11 @@ export default function AdminSiteSettings() {
           </div>
         </AdminCard>
 
-        <MailSettingsCard value={settings.mail ?? EMPTY_MAIL_SETTINGS} onChange={patchMail} errors={errors} />
+        <MailSettingsCard value={settings.mail ?? EMPTY_MAIL_SETTINGS} onChange={patchMail} errors={errors} collapse={fold('email')} />
 
-        <MapSettingsCard value={settings.maps ?? EMPTY_MAP_SETTINGS} onChange={patchMaps} errors={errors} version={mapsVersion} />
+        <MapSettingsCard value={settings.maps ?? EMPTY_MAP_SETTINGS} onChange={patchMaps} errors={errors} version={mapsVersion} collapse={fold('peta')} />
 
-        <div className="row-actions">
+        <div className="row-actions admin-fold-actions">
           <button type="submit" className="btn btn-solid btn-sm" disabled={saving}>
             {saving ? t('Menyimpan...', 'Saving...') : t('Simpan pengaturan', 'Save settings')}
           </button>

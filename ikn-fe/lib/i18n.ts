@@ -77,6 +77,7 @@ export interface UIStrings {
     shop: string;
     dashboard: string;
     orders: string;
+    requests: string;
     settings: string;
     profile: string;
     company: string;
@@ -217,6 +218,7 @@ export const t: Record<Lang, UIStrings> = {
       shop: 'Belanja produk',
       dashboard: 'Dashboard',
       orders: 'Pesanan saya',
+      requests: 'Permintaan saya',
       settings: 'Pengaturan',
       profile: 'Profil saya',
       company: 'Perusahaan',
@@ -257,6 +259,7 @@ export const t: Record<Lang, UIStrings> = {
       shop: 'Shop products',
       dashboard: 'Dashboard',
       orders: 'My orders',
+      requests: 'My requests',
       settings: 'Settings',
       profile: 'My profile',
       company: 'Company',

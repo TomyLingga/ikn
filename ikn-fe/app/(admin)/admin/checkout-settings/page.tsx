@@ -24,16 +24,17 @@ function settingsToForm(s: CommerceSettingsData): SettingsForm {
     exportPaymentDueHours: String(s.exportPaymentDueHours ?? 120),
     freightQuoteValidDays: String(s.freightQuoteValidDays ?? 7),
     freightQuoteMaxDays: String(s.freightQuoteMaxDays ?? 30),
+    rfqOfferValidDays: String(s.rfqOfferValidDays ?? 14),
+    rfqOfferMaxDays: String(s.rfqOfferMaxDays ?? 60),
+    rfqOfferAllowVoucher: s.rfqOfferAllowVoucher !== false,
+    allowMultiFactoryOrders: s.allowMultiFactoryOrders !== false,
     installmentRemindBeforeDays: String(s.installmentRemindBeforeDays ?? 3),
     installmentRemindOverdueDays: String(s.installmentRemindOverdueDays ?? 3),
-    invoicePrefix: s.invoicePrefix ?? 'PMS/X/INV/RA',
     invoiceSignerName: s.invoiceSignerName ?? '',
     invoiceSignerTitle: s.invoiceSignerTitle ?? '',
     invoiceCc: s.invoiceCc ?? '',
   };
 }
-
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 
 // Pengaturan checkout: setting commerce (GET/PUT /admin/settings). Biaya tambahan punya halaman sendiri
 // (/admin/additional-fees) sejak bisa ditujukan ke customer tertentu.
@@ -86,9 +87,12 @@ export default function AdminCheckoutSettings() {
           exportPaymentDueHours: Number(settings.exportPaymentDueHours),
           freightQuoteValidDays: Number(settings.freightQuoteValidDays),
           freightQuoteMaxDays: Number(settings.freightQuoteMaxDays),
+          rfqOfferValidDays: Number(settings.rfqOfferValidDays),
+          rfqOfferMaxDays: Number(settings.rfqOfferMaxDays),
+          rfqOfferAllowVoucher: settings.rfqOfferAllowVoucher === true,
+          allowMultiFactoryOrders: settings.allowMultiFactoryOrders === true,
           installmentRemindBeforeDays: Number(settings.installmentRemindBeforeDays),
           installmentRemindOverdueDays: Number(settings.installmentRemindOverdueDays),
-          invoicePrefix: String(settings.invoicePrefix).trim(),
           invoiceSignerName: String(settings.invoiceSignerName).trim(),
           invoiceSignerTitle: String(settings.invoiceSignerTitle).trim(),
           invoiceCc: String(settings.invoiceCc).trim(),
@@ -161,6 +165,18 @@ export default function AdminCheckoutSettings() {
                   </small>
                 </span>
               </label>
+              <div className="cms-check-field">
+                <label className="cms-check">
+                  <input type="checkbox" checked={settings.allowMultiFactoryOrders === true} onChange={(e) => setSettings({ ...settings, allowMultiFactoryOrders: e.target.checked })} />
+                  <span>{t('Izinkan satu pesanan dari dua pabrik', 'Allow one order from two factories')}</span>
+                </label>
+                <small className="admin-field-hint">
+                  {t(
+                    'Aktif: Franco dihitung per pabrik asal dan Loco punya satu titik ambil per pabrik. Nonaktif: keranjang dipisah per kategori dan pabrik, dan setiap pabrik dipesan terpisah.',
+                    'On: Franco shipping is calculated per factory and Loco has one pickup point per factory. Off: the cart is split by category and factory, and each factory is ordered separately.',
+                  )}
+                </small>
+              </div>
               {numberField('autoCompleteDays', t('Selesai otomatis setelah diterima', 'Auto-complete after delivery'), t('Order berstatus "Diterima" ditutup otomatis setelah sekian hari bila customer tidak mengonfirmasi (0 = manual).', 'Delivered orders are closed automatically after this many days if the customer does not confirm (0 = manual).'), { min: 0, max: 90, suffix: t('hari', 'days') })}
 
               <h3 className="admin-subtitle" style={{ marginTop: 8 }}>{t('Ekspor', 'Export')}</h3>
@@ -171,6 +187,19 @@ export default function AdminCheckoutSettings() {
               {numberField('exportPaymentDueHours', t('Batas bayar ekspor', 'Export payment deadline'), t('Jam yang diberikan untuk transfer USD sebelum order kedaluwarsa (bawaan 120 jam karena transfer antarbank luar negeri lebih lama).', 'Hours allowed for the USD transfer before the order expires (default 120 hours because international transfers take longer).'), { min: 1, max: 720, suffix: t('jam', 'hours') })}
               {numberField('freightQuoteValidDays', t('Masa berlaku penawaran (hari)', 'Quote validity (days)'), t('Order CIF: masa berlaku bawaan penawaran ongkir admin bila tanggal "Berlaku sampai" dikosongkan (bawaan 7 hari). Admin masih bisa memperpanjang per penawaran.', 'CIF orders: default validity of an admin freight quote when "Valid until" is left empty (default 7 days). Admins can still extend each quote.'), { min: 1, max: 90, suffix: t('hari', 'days') })}
               {numberField('freightQuoteMaxDays', t('Batas tunggu penawaran (hari)', 'Quote waiting limit (days)'), t('Order CIF yang menunggu ongkir lebih lama dari ini tanpa penawaran yang masih berlaku dibatalkan sistem dan stoknya dilepas (bawaan 30 hari).', 'CIF orders waiting longer than this without a valid quote are cancelled by the system and the stock is released (default 30 days).'), { min: 1, max: 365, suffix: t('hari', 'days') })}
+
+              <h3 className="admin-subtitle" style={{ marginTop: 8 }}>{t('Penawaran harga (RFQ)', 'Price offers (RFQ)')}</h3>
+              {numberField('rfqOfferValidDays', t('Masa berlaku penawaran harga (hari)', 'Price offer validity (days)'), t('Masa berlaku bawaan penawaran harga bila "Berlaku sampai" dikosongkan, juga untuk harga balasan yang diterima (bawaan 14 hari).', 'Default validity of a price offer when "Valid until" is left empty, also for accepted counter-offers (default 14 days).'), { min: 1, max: 90, suffix: t('hari', 'days') })}
+              <div className="cms-check-field">
+                <label className="cms-check">
+                  <input type="checkbox" checked={settings.rfqOfferAllowVoucher === true} onChange={(e) => setSettings({ ...settings, rfqOfferAllowVoucher: e.target.checked })} />
+                  <span>{t('Voucher boleh dipakai di pesanan dari penawaran harga', 'Allow vouchers on orders from a price offer')}</span>
+                </label>
+                <small className="admin-field-hint">
+                  {t('Nonaktif: kolom voucher disembunyikan saat checkout penawaran, karena harganya sudah hasil negosiasi.', 'Off: the voucher field is hidden when checking out an offer, because the price is already negotiated.')}
+                </small>
+              </div>
+              {numberField('rfqOfferMaxDays', t('Batas masa berlaku penawaran harga (hari)', 'Longest price offer validity (days)'), t('Tanggal berlaku penawaran harga paling jauh sekian hari dari hari ini (bawaan 60 hari).', 'A price offer can be valid for at most this many days from today (default 60 days).'), { min: 1, max: 365, suffix: t('hari', 'days') })}
 
               <h3 className="admin-subtitle" style={{ marginTop: 8 }}>{t('Termin pembayaran', 'Payment installments')}</h3>
               <p className="admin-field-hint">
@@ -192,15 +221,10 @@ export default function AdminCheckoutSettings() {
                 {t('Gambar kop dan kaki surat cetakan invoice diatur di', 'The invoice letterhead header/footer images are set in')}{' '}
                 <a href="/admin/site-settings">{t('Pengaturan Situs → Kop & kaki invoice', 'Site Settings → Invoice letterhead')}</a>.
               </p>
-              <label>
-                <span className="field-label">{t('Awalan nomor invoice', 'Invoice number prefix')}</span>
-                <input value={String(settings.invoicePrefix)} onChange={(e) => setSettings({ ...settings, invoicePrefix: e.target.value })} maxLength={40} />
-                <small className="admin-field-hint">
-                  {t('Nomor lengkap:', 'Full number:')} <span className="mono">{String(settings.invoicePrefix).trim().replace(/\/+$/, '') || 'PMS/X/INV/RA'}/{'{urut}'}/{ROMAN[new Date().getMonth()]}/{new Date().getFullYear()}</span>{' '}
-                  {t('Urutan dimulai dari 1 tiap bulan. Nomor diberikan saat pembayaran diverifikasi; invoice yang sudah terbit tidak berubah.', 'The sequence restarts at 1 every month. A number is assigned when the payment is verified; issued invoices do not change.')}
-                </small>
-                {firstError(settingsErrors, 'invoicePrefix') && <small className="form-error">{firstError(settingsErrors, 'invoicePrefix')}</small>}
-              </label>
+              <p className="admin-field-hint">
+                {t('Awalan nomor invoice diatur per kategori di', 'The invoice number prefix is set per category in')}{' '}
+                <a href="/admin/product-categories">{t('Kategori Produk', 'Product Categories')}</a>.
+              </p>
               <div className="admin-form-row">
                 <label>
                   <span className="field-label">{t('Nama penanda tangan', 'Signatory name')}</span>

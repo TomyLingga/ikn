@@ -25,6 +25,9 @@ class CategoryRequest extends FormRequest
             'imageMediaId' => ['nullable', 'integer', 'exists:media,id'],
             'sortOrder' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'isActive' => ['nullable', 'boolean'],
+            // Prefix nomor invoice (ASUMSI A-102): wajib per kategori sejak 2026-11-30 (pengaturan checkout tidak lagi
+            // punya prefix umum); minimal satu huruf/angka, spasi dan / di ujung dibuang controller.
+            'invoicePrefix' => ['required', 'string', 'max:40', 'regex:#^[A-Za-z0-9/._ -]*$#', 'regex:#[A-Za-z0-9]#'],
         ], I18n::rules('name', true, 160), I18n::rules('description', false, 2000));
     }
 }

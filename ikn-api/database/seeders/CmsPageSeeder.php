@@ -1040,6 +1040,10 @@ class CmsPageSeeder extends Seeder
                     'Barang karet kami dipasok ke unit kebun dan pabrik PT Perkebunan Nusantara II, III, IV, dan V serta PT Socfin Indonesia. Daftar lengkapnya ada di halaman Kemitraan.',
                     'Our rubber articles are supplied to estate and mill units of PT Perkebunan Nusantara II, III, IV and V and PT Socfin Indonesia. The full list is on the Partnership page.'
                 ),
+                'show_logos' => true,
+                // Tombol ke halaman Kemitraan (peta pelanggan + daftar lengkap). Section yang sama di Kemitraan tanpa tombol.
+                'cta_label' => self::customerLogosCta()['label'],
+                'cta_url' => self::customerLogosCta()['url'],
             ]],
             ['key' => 'whistleblowing', 'type' => 'info_blocks', 'content' => [
                 'label' => $t('/ Whistle Blowing System', '/ Whistle Blowing System'),
@@ -1147,6 +1151,7 @@ class CmsPageSeeder extends Seeder
                     'Barang karet kami dipasok ke unit kebun dan pabrik PT Perkebunan Nusantara II, III, IV, dan V serta PT Socfin Indonesia.',
                     'Our rubber articles are supplied to estate and mill units of PT Perkebunan Nusantara II, III, IV and V and PT Socfin Indonesia.'
                 ),
+                'show_logos' => true,
                 'layout' => 'marquee',
             ]],
             // Pelanggan Resiprene 35 per negara (SLIDE SHOW RESIPRENE35.pptx klien); titik peta = kota industri utama negara itu.
@@ -1155,6 +1160,8 @@ class CmsPageSeeder extends Seeder
                 'heading' => $t('Dipakai produsen coating di empat benua.', 'Used by coating makers on four continents.'),
                 'lead' => $t('Resiprene 35 dikirim dari Pelabuhan Belawan ke produsen cat, tinta, coating, dan pita perekat di Asia, Eropa, Timur Tengah, dan Amerika.', 'Resiprene 35 ships from Belawan port to paint, ink, coating and adhesive tape makers in Asia, Europe, the Middle East and the Americas.'),
                 'origin_label' => $t('Belawan, Indonesia', 'Belawan, Indonesia'),
+                // Nama pelanggan tetap disimpan untuk admin, tetapi tidak terbit (permintaan klien 2026-11-30).
+                'show_customers' => false,
                 'items' => [
                     ['region' => 'asia', 'country' => $t('Indonesia', 'Indonesia'), 'geo' => ['lat' => -6.2, 'lng' => 106.85], 'customers' => self::customerList('Unichem, PT Wan Mei, PT Java Agro Timber Investama')],
                     ['region' => 'asia', 'country' => $t('Malaysia', 'Malaysia'), 'geo' => ['lat' => 3.14, 'lng' => 101.69], 'customers' => self::customerList('Chemzone, Stallion Chemical, VE-GE')],
@@ -1201,7 +1208,7 @@ class CmsPageSeeder extends Seeder
                 'lead' => $t('Untuk satu produk, pilih jalur yang paling sesuai dengan kebutuhan Anda.', 'For a single product, choose the route that fits what you need.'),
                 'items' => [
                     ['icon' => 'bag', 'title' => $t('Pesan dari katalog', 'Order from the catalog'), 'body' => $t('Pelanggan perusahaan yang terdaftar bisa melihat harga dan stok, lalu memesan online.', 'Registered business customers can see prices and stock and order online.'), 'url' => '/catalog', 'link_label' => $t('Buka katalog', 'Open catalog')],
-                    ['icon' => 'tag', 'title' => $t('Minta penawaran', 'Request a quotation'), 'body' => $t('Produk bertanda Penawaran, seperti membran filter press dan kopling karet, diberi harga sesuai permintaan.', 'Products marked Quote, such as filter press membranes and rubber couplings, are priced on request.'), 'url' => '/kontak', 'link_label' => $t('Kirim permintaan', 'Send a request')],
+                    ...self::requestCards($t),
                     ['icon' => 'package', 'title' => $t('Brosur & safety data sheet', 'Brochures & safety data'), 'body' => $t('Unduh brosur produk dan safety data sheet Resiprene 35.', 'Download product brochures and the Resiprene 35 safety data sheet.'), 'url' => '/bisnis#unduhan', 'link_label' => $t('Ke unduhan', 'Go to downloads')],
                     ['icon' => 'chat', 'title' => $t('Live chat & WhatsApp', 'Live chat & WhatsApp'), 'body' => $t('Pakai tombol di pojok kanan bawah halaman untuk menghubungi tim marketing kami.', 'Use the buttons at the bottom right of the page to reach our marketing team.'), 'url' => '/kontak', 'link_label' => $t('Info kontak', 'Contact details')],
                 ],
@@ -1280,6 +1287,24 @@ class CmsPageSeeder extends Seeder
     }
 
     /** Item slideshow kepala halaman dari berkas MediaSeeder yang ada (berkas hilang dilewati). */
+    /**
+     * Kartu "Minta penawaran" + "Minta sampel" di section permintaan-produk Kemitraan (formulir /permintaan/*).
+     * Dipakai seeder + migrasi data 2026_11_30_000520.
+     */
+    public static function requestCards(callable $t): array
+    {
+        return [
+            ['icon' => 'tag', 'title' => $t('Minta penawaran', 'Request a quotation'), 'body' => $t('Produk bertanda Penawaran, seperti membran filter press dan kopling karet, diberi harga sesuai permintaan.', 'Products marked Quote, such as filter press membranes and rubber couplings, are priced on request.'), 'url' => '/permintaan/penawaran', 'link_label' => $t('Kirim permintaan', 'Send a request')],
+            ['icon' => 'flask', 'title' => $t('Minta sampel', 'Request a sample'), 'body' => $t('Coba produk sebelum memesan. Isi data perusahaan dan alamat kirim, lalu tim IKN meninjau permintaan Anda.', 'Try a product before you order. Fill in your company details and shipping address, and the IKN team will review your request.'), 'url' => '/permintaan/sampel', 'link_label' => $t('Ajukan sampel', 'Request a sample')],
+        ];
+    }
+
+    /** Tombol section logo pelanggan Keberlanjutan menuju Kemitraan (dipakai seeder + migrasi data 2026_11_30_000510). */
+    public static function customerLogosCta(): array
+    {
+        return ['label' => ['id' => 'Lihat semua pelanggan', 'en' => 'See all customers'], 'url' => '/kemitraan#pelanggan'];
+    }
+
     public static function headerMedia(array $files): array
     {
         $items = [];

@@ -12,6 +12,8 @@ import { formatMoney } from '@/lib/format';
 import { CART_OPEN_EVENT, shopPaths } from '@/lib/shop';
 import styles from './CustomerCart.module.css';
 import NumberInput from '@/components/NumberInput';
+import { cartGroupLabel, cartGroupQuery, type CartGroup } from '@/lib/cart-categories';
+import type { CartItem } from '@/lib/types';
 
 const paths = shopPaths(true);
 
@@ -19,7 +21,7 @@ const paths = shopPaths(true);
 // Harga ditampilkan dalam mata uang item (IDR/USD mengikuti pasar customer, ASUMSI A-86).
 export default function CustomerCart() {
   const [isOpen, setIsOpen] = useState(false);
-  const { items, count, subtotal, remove, updateQty, ready, currency, notice, dismissNotice } = useCart();
+  const { items, count, subtotal, remove, updateQty, ready, currency, notice, dismissNotice, groups } = useCart();
   const { lang } = useLang();
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
 
@@ -48,6 +50,39 @@ export default function CustomerCart() {
   }, []);
 
   if (!ready) return null;
+
+  // Keranjang boleh multi kategori; checkout per kelompok (kategori, + pabrik bila setting mematikan order dua pabrik).
+  // Laci tidak memanggil quote: subtotal kelompok dari harga item lokal.
+  const multi = groups.length > 1;
+  const groupSubtotal = (group: CartGroup) => group.items.reduce((n, i) => n + (i.unitPrice || 0) * i.qty, 0);
+  const groupHref = (group: CartGroup) => `${paths.checkout}?${cartGroupQuery(group)}`;
+
+  const renderItem = (item: CartItem) => {
+    const name = tr(item.name, lang);
+    return (
+      <div key={item.slug} className={styles.item}>
+        <div className={styles.thumb}>
+          {item.image ? <Image src={item.image} alt={name} fill sizes="60px" /> : <Icon name="image" size={24} />}
+        </div>
+        <div className={styles.info}>
+          <Link href={paths.product(item.slug)} className={styles.name} onClick={() => setIsOpen(false)}>
+            {name}
+          </Link>
+          <div className={styles.price}>{formatMoney(item.unitPrice ?? 0, item.currency)}/{item.unit}</div>
+          <div className={styles.actions}>
+            <div className={styles.qtyCtl}>
+              <button type="button" onClick={() => updateQty(item.slug, item.qty - 1)} disabled={item.qty <= item.moq} aria-label={t('Kurangi', 'Decrease')}>-</button>
+              <NumberInput readOnly value={item.qty} aria-label={t('Jumlah', 'Quantity')} />
+              <button type="button" onClick={() => updateQty(item.slug, item.qty + 1)} aria-label={t('Tambah', 'Increase')}>+</button>
+            </div>
+            <button type="button" onClick={() => remove(item.slug)} className={styles.removeBtn} aria-label={`${t('Hapus', 'Remove')} ${name}`}>
+              <Icon name="trash" size={16} />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -92,36 +127,30 @@ export default function CustomerCart() {
                       <button type="button" onClick={dismissNotice}>{t('Tutup', 'Dismiss')}</button>
                     </p>
                   )}
-                  {items.map((item) => {
-                    const name = tr(item.name, lang);
-                    return (
-                      <div key={item.slug} className={styles.item}>
-                        <div className={styles.thumb}>
-                          {item.image ? (
-                            <Image src={item.image} alt={name} fill sizes="60px" />
-                          ) : (
-                            <Icon name="image" size={24} />
-                          )}
-                        </div>
-                        <div className={styles.info}>
-                          <Link href={paths.product(item.slug)} className={styles.name} onClick={() => setIsOpen(false)}>
-                            {name}
-                          </Link>
-                          <div className={styles.price}>{formatMoney(item.unitPrice ?? 0, item.currency)}/{item.unit}</div>
-                          <div className={styles.actions}>
-                            <div className={styles.qtyCtl}>
-                              <button type="button" onClick={() => updateQty(item.slug, item.qty - 1)} disabled={item.qty <= item.moq} aria-label={t('Kurangi', 'Decrease')}>-</button>
-                              <NumberInput readOnly value={item.qty} aria-label={t('Jumlah', 'Quantity')} />
-                              <button type="button" onClick={() => updateQty(item.slug, item.qty + 1)} aria-label={t('Tambah', 'Increase')}>+</button>
+                  {multi && (
+                    <p className={styles.splitNote}>
+                      {t('Setiap kategori dipesan terpisah. Produk lain tetap di keranjang.', 'Each category is ordered separately. Other products stay in your cart.')}
+                    </p>
+                  )}
+                  {multi
+                    ? groups.map((group) => {
+                        const label = cartGroupLabel(group, lang);
+                        return (
+                          <section key={group.key || 'other'} className={styles.group} aria-label={label}>
+                            <h3 className={styles.groupTitle}>{label}</h3>
+                            {group.items.map(renderItem)}
+                            <div className={styles.groupFoot}>
+                              <span>
+                                Subtotal <strong>{formatMoney(groupSubtotal(group), currency)}</strong>
+                              </span>
+                              <Link href={groupHref(group)} className="btn btn-solid btn-sm" onClick={() => setIsOpen(false)}>
+                                {t('Checkout', 'Check out')} {label} <Icon name="arrow" size={16} />
+                              </Link>
                             </div>
-                            <button type="button" onClick={() => remove(item.slug)} className={styles.removeBtn} aria-label={`${t('Hapus', 'Remove')} ${name}`}>
-                              <Icon name="trash" size={16} />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                          </section>
+                        );
+                      })
+                    : items.map(renderItem)}
                 </div>
               )}
             </div>
@@ -132,9 +161,11 @@ export default function CustomerCart() {
                   <span>{t('Estimasi subtotal', 'Estimated subtotal')}</span>
                   <strong>{formatMoney(subtotal, currency)}</strong>
                 </div>
-                <Link href={paths.checkout} className="btn btn-solid btn-full" onClick={() => setIsOpen(false)}>
-                  {t('Checkout', 'Checkout')} <Icon name="arrow" />
-                </Link>
+                {!multi && (
+                  <Link href={paths.checkout} className="btn btn-solid btn-full" onClick={() => setIsOpen(false)}>
+                    {t('Checkout', 'Checkout')} <Icon name="arrow" />
+                  </Link>
+                )}
               </div>
             )}
           </div>

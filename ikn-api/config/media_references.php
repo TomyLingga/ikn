@@ -18,6 +18,8 @@ return [
         ['product_images', 'media_id'],
         ['payments', 'proof_media_id'],
         ['order_attachments', 'media_id'],
+        ['chat_messages', 'attachment_media_id'],
+        ['quote_requests', 'attachment_media_id'],
     ],
 
     // [tabel, kolom jsonb, kunci] yang menyimpan id media di dalam JSON (mis. gambar QRIS metode bayar).

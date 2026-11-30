@@ -1,5 +1,6 @@
 import Breadcrumb from '@/components/Breadcrumb';
 import CatalogBrowser, { parseCatalogQuery } from '@/components/CatalogBrowser';
+import RequestCta from '@/components/RequestCta';
 import { fetchCategories, fetchProducts } from '@/lib/server-data';
 import { sessionForward } from '@/lib/server-session';
 import { buildMetadata } from '@/lib/seo';
@@ -30,6 +31,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
 
       <section className="section-tight">
         <div className="container">
+          <RequestCta />
           <CatalogBrowser products={products.items} meta={products.meta} categories={categories} query={query} basePath="/catalog" />
         </div>
       </section>

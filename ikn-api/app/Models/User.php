@@ -43,7 +43,15 @@ class User extends Authenticatable implements HasLocalePreference
         'email_verified_at' => 'datetime',
         'approved_at' => 'datetime',
         'last_login_at' => 'datetime',
+        // ASUMSI A-108: customer wajib mengganti kata sandi dari admin sebelum memakai API lain (lihat Middleware\Authenticate).
+        'must_change_password' => 'boolean',
     ];
+
+    /** Customer yang kata sandinya diset admin dengan kewajiban ganti saat masuk berikutnya (ASUMSI A-108). */
+    public function mustChangePassword(): bool
+    {
+        return $this->isCustomer() && (bool) $this->must_change_password;
+    }
 
     // Email selalu lowercase + trim (KEPUTUSAN).
     public function setEmailAttribute(?string $value): void

@@ -5,7 +5,9 @@ namespace App\Policies;
 use App\Models\Media;
 use App\Models\OrderAttachment;
 use App\Models\Payment;
+use App\Models\QuoteRequest;
 use App\Models\User;
+use App\Services\Chat\ChatService;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 // Akses berkas privat: admin aktif, atau customer pemilik order untuk bukti bayar dan lampiran order miliknya
@@ -20,6 +22,13 @@ class MediaPolicy
             return true;
         }
 
+        // Lampiran live chat (ASUMSI A-104): admin bermodul chat atau customer pemilik percakapan; lampiran pesan yang
+        // ditarik hanya untuk pihak pengirim. Tamu memakai rute bertoken GET /chat/guest/files/{media}.
+        $chat = app(ChatService::class)->userCanViewAttachment($user, $media);
+        if ($chat !== null) {
+            return $chat;
+        }
+
         if ($user->isAdmin()) {
             return $user->isActive();
         }
@@ -28,7 +37,9 @@ class MediaPolicy
             $owns = fn ($q) => $q->where('user_id', $user->id);
 
             return Payment::where('proof_media_id', $media->id)->whereHas('order', $owns)->exists()
-                || OrderAttachment::where('media_id', $media->id)->whereHas('order', $owns)->exists();
+                || OrderAttachment::where('media_id', $media->id)->whereHas('order', $owns)->exists()
+                // Lampiran RFQ milik customer (ASUMSI A-100); tamu membuka lewat /requests/track/{token}/attachment.
+                || QuoteRequest::where('attachment_media_id', $media->id)->where('user_id', $user->id)->exists();
         }
 
         return false;

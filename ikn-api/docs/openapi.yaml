@@ -12,6 +12,12 @@ info:
 
     dengan `credentials: include` dan header `X-XSRF-TOKEN`. Ringkasan manusia: plan/02-api-contract.md.
 
+    Customer dengan `mustChangePassword = true` (ASUMSI A-108) mendapat 403 `PASSWORD_CHANGE_REQUIRED` di semua rute
+
+    ber-auth kecuali `GET /auth/me`, `POST /auth/logout`, `PUT /customer/password/required-change`, `PUT /customer/profile/password`
+
+    (`App\Http\Middleware\Authenticate::PASSWORD_CHANGE_ALLOWED`).
+
     '
 servers:
 - url: http://localhost:8000/api/v1
@@ -68,6 +74,10 @@ tags:
   description: Live chat customer dengan penjual (polling, tanpa websocket)
 - name: admin-chat
   description: Kotak masuk live chat admin (modul chat)
+- name: requests
+  description: Permintaan penawaran harga (RFQ) dan sampel dari tamu atau customer, plus pelacakan tanpa login
+- name: admin-requests
+  description: Pengelolaan permintaan penawaran dan sampel di panel admin (modul orders)
 paths:
   /ping:
     get:
@@ -203,6 +213,9 @@ paths:
                         type: integer
                       wbsKb:
                         type: integer
+                      chatKb:
+                        type: integer
+                        description: lampiran live chat = setting chat.attachment_max_kb (ASUMSI A-104), dibatasi batas PHP
                       serverKb:
                         type: integer
                         description: batas PHP server (0 = tidak terbatas)
@@ -590,6 +603,8 @@ paths:
       security:
       - cookieAuth: []
       summary: Unduh berkas privat (MediaPolicy - admin aktif, atau customer pemilik order untuk bukti bayarnya)
+      x-note: 'Lampiran chat (ASUMSI A-104): admin perlu modul chat, customer hanya lampiran di percakapannya; lampiran pesan yang ditarik hanya
+        untuk pihak pengirim (lainnya 403). Tamu memakai GET /chat/guest/files/{media}?token='
       description: 'Bisa dibuka langsung di tab browser oleh pengguna yang sudah login: middleware `session.downloads` menyalakan sesi walau permintaan
         tidak membawa Origin/Referer FE (tautan rel=noreferrer, alamat ditempel, muat ulang).'
       parameters:
@@ -600,7 +615,9 @@ paths:
           type: integer
       responses:
         '200':
-          description: Isi berkas
+          description: 'Isi berkas inline lewat App\Support\PrivateFileResponse: header X-Content-Type-Options nosniff, Cache-Control private
+            max-age=0, Content-Disposition inline dengan filename ASCII aman + filename* UTF-8 (nama dibersihkan dari karakter kontrol, / dan
+            \)'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -1841,6 +1858,15 @@ paths:
           enum:
           - contact
           - quote
+      - name: status
+        in: query
+        description: Status tindak lanjut (ASUMSI A-100); nilai lain diabaikan
+        schema:
+          type: string
+          enum:
+          - new
+          - in_progress
+          - done
       - name: page
         in: query
         schema:
@@ -1852,7 +1878,8 @@ paths:
           default: 20
       responses:
         '200':
-          description: '{ data: ContactMessage[], meta }'
+          description: '{ data: ContactMessage[], meta { page, perPage, total, lastPage, counts { new, in_progress, done } } }; counts sepanjang
+            waktu, tidak ikut filter'
   /admin/contact-messages/{contactMessage}/read:
     put:
       tags:
@@ -2275,6 +2302,49 @@ paths:
           $ref: '#/components/responses/OkWithMessage'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /customer/password/required-change:
+    put:
+      tags:
+      - customer
+      summary: Ganti kata sandi wajib setelah admin menyetelnya (ASUMSI A-108)
+      description: Hanya berlaku selama user.mustChangePassword = true (selain itu 409 PASSWORD_CHANGE_NOT_REQUIRED). Tidak meminta kata sandi
+        saat ini karena customer baru saja login dengan kata sandi dari admin (remember me sudah dicabut). Kata sandi baru wajib berbeda dari
+        kata sandi yang sedang berlaku (422 pada field password). Selama flag aktif, semua rute ber-auth menjawab 403 PASSWORD_CHANGE_REQUIRED
+        kecuali rute ini, PUT /customer/profile/password, GET /auth/me, dan POST /auth/logout. Mengganti lewat /customer/profile/password atau
+        tautan reset juga mematikan flag.
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - password
+              - passwordConfirmation
+              properties:
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  maxLength: 200
+                passwordConfirmation:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          $ref: '#/components/responses/UserSession'
+        '409':
+          description: PASSWORD_CHANGE_NOT_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /customer/addresses:
     get:
       tags:
@@ -2526,6 +2596,119 @@ paths:
                 $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /admin/customers/{customer}/password-reset-link:
+    post:
+      tags:
+      - admin-customers
+      summary: Kirim tautan atur ulang kata sandi ke email customer (ASUMSI A-108)
+      description: Memakai Password broker yang sama dengan POST /auth/password/forgot (tabel password_resets, berlaku auth.passwords.users.expire
+        menit) dengan email ResetPassword varian admin. Semua status customer boleh, kata sandi lama tetap berlaku sampai customer menyimpan kata
+        sandi baru. Bukan untuk akun admin (404). Throttle admin-customer-password (5 per 10 menit per admin+customer, 30 per jam per admin);
+        broker juga menolak tautan baru dalam 60 detik sejak tautan terakhir (429 TOO_MANY_REQUESTS). Dicatat di audit log.
+      security:
+      - cookieAuth: []
+      parameters:
+      - name: customer
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: '{ data: { ok, sentTo, expiresInMinutes }, message }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      ok:
+                        type: boolean
+                      sentTo:
+                        type: string
+                        format: email
+                      expiresInMinutes:
+                        type: integer
+                        example: 60
+                  message:
+                    type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /admin/customers/{customer}/password:
+    put:
+      tags:
+      - admin-customers
+      summary: Set kata sandi baru customer oleh admin (ASUMSI A-108)
+      description: 'Aturan sama dengan registrasi (min 8, huruf besar, huruf kecil, angka, konfirmasi). Setelah tersimpan: semua sesi web customer
+        (tabel sessions), token Sanctum, dan remember me dicabut, tautan reset yang masih berlaku dihapus, lalu customer menerima email PasswordChangedByAdmin
+        (tanpa kata sandi). Kata sandi tidak pernah ada di respons, email, log, atau audit log. Bukan untuk akun admin (404). Throttle admin-customer-password.
+        requireChange (bawaan true) menyalakan users.must_change_password: customer tetap bisa login, tetapi API ber-auth lain menjawab 403 PASSWORD_CHANGE_REQUIRED
+        sampai ia membuat kata sandi sendiri (PUT /customer/password/required-change); email pemberitahuan menyebut kewajiban itu.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - name: customer
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - password
+              - passwordConfirmation
+              properties:
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  maxLength: 200
+                passwordConfirmation:
+                  type: string
+                  format: password
+                requireChange:
+                  type: boolean
+                  default: true
+                  description: wajibkan customer mengganti kata sandi saat masuk berikutnya
+      responses:
+        '200':
+          description: '{ data: { ok, sessionsRevoked, tokensRevoked, mustChangePassword }, message }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      ok:
+                        type: boolean
+                      sessionsRevoked:
+                        type: integer
+                      tokensRevoked:
+                        type: integer
+                      mustChangePassword:
+                        type: boolean
+                  message:
+                    type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /catalog/categories:
     get:
       tags:
@@ -2732,6 +2915,20 @@ paths:
 
         bila dikirim harus aktif dan sesuai pasar.
 
+        Penawaran harga RFQ (ASUMSI A-106): `rfqOfferId` = putaran penawaran `accepted` milik customer; item dan harga satuan
+
+        diambil dari penawaran (`items` dari klien diabaikan dan boleh dihilangkan), moq dan promo tidak berlaku, stok hanya dicek
+
+        untuk produk berharga tetap yang tidak made_to_order (`items[].stockTracked`). Respons membawa `rfqOfferId`.
+
+        Setting `rfqOfferAllowVoucher` mati (ASUMSI A-110): voucher pada quote/checkout penawaran = 409 VOUCHER_INVALID reason `rfq_offer`.
+
+        Setting `allowMultiFactoryOrders` mati (ASUMSI A-107): item dari lebih dari satu pabrik asal = 422 MIXED_FACTORIES
+
+        (sesudah cek kategori, sebelum stok dan voucher). Keranjang FE boleh berisi beberapa kategori, tetapi setiap quote dikirim
+
+        per kelompok checkout (kategori, + pabrik bila setting itu mati).
+
         '
       requestBody:
         required: true
@@ -2753,8 +2950,15 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          description: rfqOfferId milik customer lain atau tidak ada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          description: INSUFFICIENT_STOCK (meta.items[] { productSlug, requested, available }) atau VOUCHER_INVALID (meta.reason in not_found|inactive|expired|not_started|quota|per_user_limit|min_subtotal|scope|not_eligible|currency)
+          description: INSUFFICIENT_STOCK (meta.items[] { productSlug, requested, available }) atau VOUCHER_INVALID (meta.reason in not_found|inactive|expired|not_started|quota|per_user_limit|min_subtotal|scope|not_eligible|currency|rfq_offer);
+            penawaran RFQ OFFER_NOT_ALLOWED (belum accepted atau sudah dipesan, meta.orderNumber) | OFFER_EXPIRED | OFFER_CURRENCY_MISMATCH
           content:
             application/json:
               schema:
@@ -2763,7 +2967,10 @@ paths:
           description: 'VALIDATION_ERROR: produk tidak ada/unpublished/price_mode=quote/tanpa harga dalam mata uang customer (items.N.productSlug),
             qty < moq (items.N.qty), shippingRateId tidak berlaku, paymentMethodCode tidak aktif atau bukan manual_transfer untuk order USD, addressId
             bukan milik user, deliveryTermCode tidak ada/nonaktif/beda pasar atau tidak ada term aktif sama sekali, paymentTermCode tidak ada/nonaktif/beda
-            pasar'
+            pasar. MIXED_CATEGORIES (ASUMSI A-102): item dari lebih dari satu kategori produk; meta.categories[] { id, slug, name {id,en}, items[]
+            { productSlug, name {id,en} } } urut kemunculan; diperiksa sebelum stok dan voucher. MIXED_FACTORIES (ASUMSI A-107, hanya bila setting
+            allowMultiFactoryOrders mati): item dari lebih dari satu pabrik asal (factory_location_id, null = pabrik bawaan); meta.factories[]
+            { id, code, name {id,en}, items[] { productSlug, name {id,en} } }; diperiksa sesudah MIXED_CATEGORIES'
           content:
             application/json:
               schema:
@@ -4508,8 +4715,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '404':
+          description: rfqOfferId milik customer lain atau tidak ada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          description: INSUFFICIENT_STOCK (meta.items[]) | VOUCHER_INVALID (meta.reason)
+          description: INSUFFICIENT_STOCK (meta.items[]) | VOUCHER_INVALID (meta.reason; rfq_offer = voucher pada checkout penawaran saat setting
+            rfqOfferAllowVoucher mati, ASUMSI A-110) | OFFER_NOT_ALLOWED (penawaran belum accepted atau sudah dipesan, meta.orderNumber) | OFFER_EXPIRED
+            | OFFER_CURRENCY_MISMATCH
           content:
             application/json:
               schema:
@@ -4517,7 +4732,9 @@ paths:
         '422':
           description: 'VALIDATION_ERROR: seperti /cart/quote; addressId/shippingRateId kosong untuk term zona; deliveryTermCode nonaktif, beda
             pasar, tidak ada, atau pricingMode quoted; paymentTermCode kosong (customer ekspor)/tidak ada/nonaktif/beda pasar; paymentMethodCode
-            bukan manual_transfer untuk order USD; bankAccountId beda mata uang atau tidak ada rekening aktif se-mata-uang'
+            bukan manual_transfer untuk order USD; bankAccountId beda mata uang atau tidak ada rekening aktif se-mata-uang. MIXED_CATEGORIES (ASUMSI
+            A-102, meta.categories[] seperti /cart/quote): keranjang campuran kategori, order tidak dibuat dan stok tidak direservasi. MIXED_FACTORIES
+            (ASUMSI A-107): item dari lebih dari satu pabrik asal saat setting allowMultiFactoryOrders mati (meta.factories[]), seperti /cart/quote'
           content:
             application/json:
               schema:
@@ -6062,9 +6279,21 @@ paths:
       security:
       - cookieAuth: []
       summary: Kirim pesan (membuat percakapan bila belum ada); maks. 30 pesan per menit
+      description: 'Lampiran (ASUMSI A-104): kirim multipart/form-data dengan `file` (gambar jpg/png/webp atau PDF, ≤ setting chat.attachment_max_kb);
+        body boleh kosong bila ada file; context sebagai context[type]/context[slug]/context[number]. 413 FILE_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE.'
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                body:
+                  type: string
+                  maxLength: 2000
           application/json:
             schema:
               type: object
@@ -6357,9 +6586,30 @@ paths:
       tags:
       - chat
       summary: Kirim pesan sebagai tamu; maks. 30 per menit
+      description: 'Lampiran (ASUMSI A-104): multipart/form-data dengan token + file (+ body opsional), aturan sama dengan /customer/chat/messages.
+        URL lampiran di respons memakai GET /chat/guest/files/{media}?token=. Pesan berberkas dari tamu dibatasi sebelum berkas disimpan (config
+        ikn.chat): guest_attachments_per_minute (5) per menit per IP dan per percakapan = 429 CHAT_ATTACHMENT_RATE_LIMITED (meta retryAfter detik);
+        kuota 24 jam per percakapan guest_daily_attachment_count (20) berkas atau guest_daily_attachment_kb (51200) KB termasuk berkas ini, dan
+        guest_daily_attachments_per_ip (40) berkas per IP = 429 CHAT_ATTACHMENT_QUOTA (meta maxFiles, scope conversation|ip). Pesan teks tidak
+        terkena batas ini.'
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - token
+              - file
+              properties:
+                token:
+                  type: string
+                file:
+                  type: string
+                  format: binary
+                body:
+                  type: string
+                  maxLength: 2000
           application/json:
             schema:
               type: object
@@ -6391,6 +6641,12 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          description: CHAT_ATTACHMENT_RATE_LIMITED | CHAT_ATTACHMENT_QUOTA (lampiran tamu), atau TOO_MANY_REQUESTS (throttle rute 30/menit)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /chat/guest/messages/{message}:
     put:
       tags:
@@ -6483,6 +6739,32 @@ paths:
           description: Token salah, atau pesan bukan bagian percakapan token itu
         '409':
           description: CHAT_EDIT_WINDOW_PASSED (meta.windowSeconds) | CHAT_MESSAGE_RETRACTED
+  /chat/guest/files/{media}:
+    get:
+      tags:
+      - chat
+      summary: Lampiran chat milik percakapan tamu (ASUMSI A-104); token percakapan wajib di query, maks. 120 per menit
+      description: Berkas dikirim inline lewat App\Support\PrivateFileResponse (X-Content-Type-Options nosniff, Content-Disposition inline dengan
+        filename ASCII aman + filename* UTF-8). 404 bila token salah, berkas bukan lampiran percakapan itu, atau lampiran pesan admin yang sudah
+        ditarik.
+      parameters:
+      - name: media
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: token
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Isi berkas
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /chat/guest/read:
     post:
       tags:
@@ -6552,6 +6834,20 @@ paths:
                         type: integer
                         nullable: true
                         description: percakapan aktif (tidak diarsipkan) dengan pesan customer belum dibaca (modul chat)
+                      quoteRequests:
+                        type: integer
+                        nullable: true
+                        description: 'RFQ yang menunggu tindakan admin (modul orders, ASUMSI A-100/A-106): status new, plus in_progress yang belum
+                          punya putaran penawaran atau yang putaran terakhirnya dibalas harga oleh customer (proposed oleh customer), ditolak,
+                          atau kedaluwarsa. RFQ quoted/accepted (giliran customer) tidak dihitung.'
+                      sampleRequests:
+                        type: integer
+                        nullable: true
+                        description: permintaan sampel berstatus new (modul orders, ASUMSI A-101)
+                      contactMessages:
+                        type: integer
+                        nullable: true
+                        description: pesan kontak berstatus tindak lanjut new (modul messages, ASUMSI A-100)
         '403':
           $ref: '#/components/responses/Forbidden'
   /admin/notifications:
@@ -6829,6 +7125,17 @@ paths:
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: lampiran ASUMSI A-104 (gambar jpg/png/webp atau PDF)
+                body:
+                  type: string
+                  maxLength: 2000
           application/json:
             schema:
               type: object
@@ -6853,6 +7160,10 @@ paths:
                         $ref: '#/components/schemas/AdminChatConversation'
                       message:
                         $ref: '#/components/schemas/ChatMessage'
+        '413':
+          description: FILE_TOO_LARGE (setting chat.attachment_max_kb)
+        '415':
+          description: UNSUPPORTED_MEDIA_TYPE
         '422':
           $ref: '#/components/responses/ValidationError'
   /admin/chats/{conversation}/messages/{message}:
@@ -7055,6 +7366,8 @@ paths:
       security:
       - cookieAuth: []
       summary: Unggah lampiran order (faktur pajak, surat jalan) ke disk private; hanya order yang sudah dibayar; customer mendapat notifikasi
+      description: 'kind signed_invoice (ASUMSI A-103) = scan invoice bertanda tangan, paling banyak satu per order: unggahan baru menghapus baris
+        dan berkas lama dalam transaksi yang sama; customer mendapat email SignedInvoiceUploaded + notifikasi order.signed_invoice (bukan order.attachment).'
       requestBody:
         required: true
         content:
@@ -7071,6 +7384,12 @@ paths:
                 label:
                   type: string
                   maxLength: 120
+                kind:
+                  type: string
+                  enum:
+                  - general
+                  - signed_invoice
+                  default: general
       responses:
         '201':
           description: Created
@@ -7190,6 +7509,929 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: TRACKING_NOT_ALLOWED
+  /requests/config:
+    get:
+      tags:
+      - requests
+      summary: Pilihan jenis usaha dan batas lampiran untuk formulir permintaan
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestConfig'
+  /quote-requests:
+    post:
+      tags:
+      - requests
+      summary: Kirim permintaan penawaran harga (tamu atau customer login; maks. 10 per jam per IP)
+      description: 'JSON, atau multipart/form-data dengan field `payload` (JSON yang sama) + `attachment` (PDF/JPG/PNG/WebP ≤ 10 MB, disk private).
+
+        Customer login (sesi Sanctum) otomatis menjadi pemilik. Indonesia: `companyAddress.provinceCode` + `regencyCode` wajib
+
+        (nama diisi server dari tabel regions); negara lain: `province` + `city` teks bebas. `businessType` = other mewajibkan
+
+        `businessTypeOther`. Sukses: email konfirmasi bertautan pelacakan ke PIC, lonceng + email ke admin modul orders.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteRequestInput'
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - payload
+              properties:
+                payload:
+                  type: string
+                  description: QuoteRequestInput sebagai JSON
+                attachment:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestReceipt'
+                  message:
+                    type: string
+        '413':
+          description: FILE_TOO_LARGE
+        '415':
+          description: UNSUPPORTED_MEDIA_TYPE
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /sample-requests:
+    post:
+      tags:
+      - requests
+      summary: Kirim permintaan sampel (tamu atau customer login; maks. 10 per jam per IP)
+      description: 'Blok pemohon sama dengan RFQ + `shippingAddress` (kode pos dan titik peta wajib). `shippingSameAsCompany` = true
+
+        menyalin alamat perusahaan (kode pos dan titik peta alamat perusahaan jadi wajib).
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SampleRequestInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestReceipt'
+                  message:
+                    type: string
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /requests/track:
+    post:
+      tags:
+      - requests
+      summary: Lacak permintaan dengan nomor (RFQ-/SMP-) + email PIC; tidak cocok = 404
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - number
+              - email
+              properties:
+                number:
+                  type: string
+                  example: RFQ-202611-0001
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /requests/track/{token}:
+    get:
+      tags:
+      - requests
+      summary: Buka permintaan lewat token dari email pemohon (tanpa login)
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9]{16,64}$
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /requests/track/{token}/attachment:
+    get:
+      tags:
+      - requests
+      summary: Unduh lampiran RFQ untuk pemohon tanpa login (inline)
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Berkas (PDF/gambar), header X-Content-Type-Options nosniff dan Content-Disposition inline dengan filename ASCII aman +
+            filename* UTF-8 (sama dengan /files/{media} dan /chat/guest/files/{media})
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /customer/requests/prefill:
+    get:
+      tags:
+      - requests
+      security:
+      - cookieAuth: []
+      summary: Isian awal formulir dari profil perusahaan dan alamat utama customer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequesterInput'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /customer/requests:
+    get:
+      tags:
+      - requests
+      security:
+      - cookieAuth: []
+      summary: Permintaan RFQ dan sampel milik customer (termasuk permintaan tamu yang ditautkan lewat email terverifikasi), terbaru dulu
+      parameters:
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum:
+          - rfq
+          - sample
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RequestSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /customer/requests/{number}:
+    get:
+      tags:
+      - requests
+      security:
+      - cookieAuth: []
+      summary: Detail permintaan milik customer (milik orang lain = 404)
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/quote-requests:
+    get:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Daftar RFQ; meta.counts per status
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - new
+          - in_progress
+          - quoted
+          - accepted
+          - ordered
+          - closed
+          - cancelled
+          - open
+        description: open = new + in_progress
+      - name: q
+        in: query
+        schema:
+          type: string
+        description: nomor
+        perusahaan: null
+        PIC: null
+        email (ILIKE): null
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: page
+        in: query
+        schema:
+          type: integer
+      - name: perPage
+        in: query
+        schema:
+          type: integer
+          default: 20
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RequestSummary'
+                  meta:
+                    allOf:
+                    - $ref: '#/components/schemas/PageMeta'
+                    - $ref: '#/components/schemas/StatusCountsMeta'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/quote-requests/{number}:
+    get:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Detail RFQ (mode admin)
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/quote-requests/{number}/status:
+    put:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Ubah status RFQ (new → in_progress|closed|cancelled; in_progress → closed|cancelled)
+      description: Riwayat dicatat; pemohon menerima email + lonceng portal (bila punya akun). Transisi tidak sah = 409 INVALID_TRANSITION.
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - in_progress
+                  - closed
+                  - cancelled
+                  description: quoted/accepted/ordered hanya lewat penawaran (ASUMSI A-106); selama penawaran berjalan hanya closed/cancelled
+                note:
+                  type: string
+                  nullable: true
+                  maxLength: 2000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '409':
+          description: INVALID_TRANSITION (meta from, to, allowed). Daftar manual dihitung dari baris RFQ terkunci, jadi perubahan oleh admin
+            lain atau penawaran yang baru terkirim ikut diperhitungkan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/quote-requests/{number}/offers:
+    post:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Kirim penawaran harga (pertama, revisi, atau jawaban atas harga balasan)
+      description: Putaran terbuka sebelumnya (proposed/accepted belum dipesan) menjadi superseded; RFQ menjadi quoted. Mata uang mengikuti akun
+        customer (RFQ tertaut, atau customer dengan email PIC); tanpa akun wajib dikirim. Semua baris satu kategori produk. Pemohon menerima email
+        bertautan pelacakan + lonceng portal bila punya akun.
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RfqOfferInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '409':
+          description: OFFER_NOT_ALLOWED (RFQ ditutup/dibatalkan)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validasi (lines.*, currency, validUntil), MIXED_CATEGORIES (meta.categories[]), atau MIXED_FACTORIES (meta.factories[]
+            { id, code, name, items[] }) bila setting allowMultiFactoryOrders mati (ASUMSI A-107)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/quote-requests/{number}/offers/{offer}/extend:
+    put:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Perpanjang masa berlaku putaran terakhir (proposed/accepted/expired)
+      description: Putaran expired kembali ke accepted bila sudah disetujui, selain itu proposed; RFQ ikut quoted/accepted. Pemohon diberi tahu.
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - validUntil
+              properties:
+                validUntil:
+                  type: string
+                  description: YYYY-MM-DD (akhir hari) atau ISO-8601; masa depan, paling lama rfqOfferMaxDays
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: OFFER_STALE | OFFER_NOT_ALLOWED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/quote-requests/{number}/offers/{offer}/accept:
+    post:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Terima harga balasan customer (putaran customer menjadi accepted, bisa di-checkout)
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                validUntil:
+                  type: string
+                  nullable: true
+                  description: kosong = sekarang + rfqOfferValidDays
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '409':
+          description: OFFER_STALE | OFFER_NOT_ALLOWED (bukan putaran customer)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /customer/requests/{number}/offers/{offer}/accept:
+    post:
+      tags:
+      - requests
+      security:
+      - cookieAuth: []
+      summary: Setujui penawaran admin terakhir yang masih berlaku
+      description: Hanya customer aktif (customer.active) yang email akunnya sama dengan email PIC. RFQ tamu dengan email itu ditautkan ke akun
+        (email harus terverifikasi). RFQ akun lain = 404. Mata uang penawaran harus sama dengan mata uang akun.
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '403':
+          description: OFFER_EMAIL_MISMATCH (hanya untuk pemilik RFQ yang email akunnya berubah atau akun lain dengan email PIC yang sama; meta
+            email) | OFFER_EMAIL_NOT_VERIFIED | ACCOUNT_NOT_APPROVED. Akun yang bukan pemilik dan emailnya beda selalu 404, email PIC tidak pernah
+            dikirim ke akun itu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: OFFER_STALE | OFFER_EXPIRED | OFFER_NOT_ALLOWED | OFFER_CURRENCY_MISMATCH (meta offerCurrency
+          accountCurrency): null
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /customer/requests/{number}/offers/{offer}/reject:
+    post:
+      tags:
+      - requests
+      security:
+      - cookieAuth: []
+      summary: Tolak penawaran admin (alasan wajib); RFQ kembali ke in_progress
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '403':
+          description: sama dengan accept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: OFFER_STALE | OFFER_EXPIRED | OFFER_NOT_ALLOWED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /customer/requests/{number}/offers/{offer}/counter:
+    post:
+      tags:
+      - requests
+      security:
+      - cookieAuth: []
+      summary: Ajukan harga balasan per baris (produk dan jumlah tetap)
+      description: Baris yang tidak dikirim memakai harga admin; paling tidak satu harga berubah. Putaran admin menjadi countered, putaran customer
+        baru proposed tanpa masa berlaku; RFQ in_progress.
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - lines
+              properties:
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required:
+                    - lineId
+                    - unitPrice
+                    properties:
+                      lineId:
+                        type: integer
+                      unitPrice:
+                        type: integer
+                        minimum: 1
+                        description: satuan terkecil mata uang penawaran
+                note:
+                  type: string
+                  nullable: true
+                  maxLength: 1000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '403':
+          description: sama dengan accept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: OFFER_STALE | OFFER_EXPIRED | OFFER_NOT_ALLOWED | OFFER_CURRENCY_MISMATCH
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/sample-requests:
+    get:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Daftar permintaan sampel; meta.counts per status
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - new
+          - approved
+          - rejected
+          - shipped
+          - delivered
+          - cancelled
+          - open
+        description: open = new + approved + shipped
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: page
+        in: query
+        schema:
+          type: integer
+      - name: perPage
+        in: query
+        schema:
+          type: integer
+          default: 20
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RequestSummary'
+                  meta:
+                    allOf:
+                    - $ref: '#/components/schemas/PageMeta'
+                    - $ref: '#/components/schemas/StatusCountsMeta'
+  /admin/sample-requests/{number}:
+    get:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Detail permintaan sampel (mode admin)
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/sample-requests/{number}/status:
+    put:
+      tags:
+      - admin-requests
+      security:
+      - cookieAuth: []
+      summary: Ubah status sampel (new → approved|rejected|cancelled; approved → shipped|cancelled; shipped → delivered)
+      description: approved wajib shippingPayer (ikn|customer); rejected wajib note (alasan); shipped wajib courier + trackingNumber.
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - new
+                  - approved
+                  - rejected
+                  - shipped
+                  - delivered
+                  - cancelled
+                note:
+                  type: string
+                  nullable: true
+                  maxLength: 2000
+                shippingPayer:
+                  type: string
+                  enum:
+                  - ikn
+                  - customer
+                  nullable: true
+                courier:
+                  type: string
+                  nullable: true
+                  maxLength: 80
+                trackingNumber:
+                  type: string
+                  nullable: true
+                  maxLength: 80
+                shippedAt:
+                  type: string
+                  format: date
+                  nullable: true
+                deliveredAt:
+                  type: string
+                  format: date
+                  nullable: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestDetail'
+        '409':
+          description: INVALID_TRANSITION
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/contact-messages/{contactMessage}:
+    get:
+      tags:
+      - admin-messages
+      security:
+      - cookieAuth: []
+      summary: Detail pesan kontak (tautan ?open= dari lonceng/email admin); modul messages
+      parameters:
+      - name: contactMessage
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: '{ data: ContactMessage }'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/contact-messages/{contactMessage}/status:
+    put:
+      tags:
+      - admin-messages
+      security:
+      - cookieAuth: []
+      summary: Ubah status tindak lanjut pesan kontak (new|in_progress|done) + catatan internal; juga menandai dibaca
+      parameters:
+      - name: contactMessage
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - new
+                  - in_progress
+                  - done
+                note:
+                  type: string
+                  nullable: true
+                  maxLength: 2000
+      responses:
+        '200':
+          description: '{ data: ContactMessage }'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 components:
   securitySchemes:
     cookieAuth:
@@ -7753,6 +8995,10 @@ components:
           type: string
           nullable: true
           description: customer saja
+        mustChangePassword:
+          type: boolean
+          description: customer saja; true = wajib PUT /customer/password/required-change dulu, API ber-auth lain 403 PASSWORD_CHANGE_REQUIRED
+            (ASUMSI A-108)
         market:
           type: string
           enum:
@@ -8032,6 +9278,16 @@ components:
               minimum: 1
               maximum: 22
               default: 19
+        chat:
+          type: object
+          description: Live chat (ASUMSI A-104), privat; batas efektifnya diumumkan publik lewat GET /upload-limits (chatKb).
+          properties:
+            attachment_max_kb:
+              type: integer
+              minimum: 100
+              maximum: 20480
+              default: 5120
+              description: batas ukuran satu lampiran chat (KB) untuk customer, tamu, dan admin
     MapTileLayer:
       type: object
       properties:
@@ -8562,6 +9818,29 @@ components:
         readAt:
           type: string
           nullable: true
+        status:
+          type: string
+          enum:
+          - new
+          - in_progress
+          - done
+          description: Status tindak lanjut (ASUMSI A-100)
+          terpisah dari readAt: null
+        statusNote:
+          type: string
+          nullable: true
+          description: Catatan internal admin
+        statusChangedAt:
+          type: string
+          nullable: true
+        statusChangedBy:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
         createdAt:
           type: string
     EmailInput:
@@ -9171,6 +10450,11 @@ components:
         productCount:
           type: integer
           description: 'publik: produk published; admin: termasuk soft-deleted'
+        invoicePrefix:
+          type: string
+          nullable: true
+          description: 'hanya respons /admin/*: prefix nomor invoice kategori (ASUMSI A-102); wajib diisi sejak 2026-11-30 (migrasi mengisi kategori
+            lama), null hanya untuk baris lama yang belum dimigrasi'
         createdAt:
           type: string
           format: date-time
@@ -9181,6 +10465,7 @@ components:
       type: object
       required:
       - name
+      - invoicePrefix
       properties:
         slug:
           type: string
@@ -9197,6 +10482,15 @@ components:
           type: integer
         isActive:
           type: boolean
+        invoicePrefix:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: ^[A-Za-z0-9/._ -]*$
+          example: RES
+          description: 'ASUMSI A-102: wajib di POST dan PUT (kosong, tidak dikirim, atau tanpa huruf/angka seperti " / " = 422). Awal nomor invoice
+            order kategori ini ({prefix}/{urut per prefix per bulan}/{Romawi}/{tahun}); spasi dan / di ujung dibuang. Satu-satunya tempat prefix
+            diatur (pengaturan checkout tidak lagi punya prefix umum)'
     I18nList:
       type: object
       description: Daftar string per bahasa; input boleh string[] (dianggap id) — en kosong diisi dari id
@@ -9699,9 +10993,12 @@ components:
           format: date-time
     QuoteRequest:
       type: object
-      required:
-      - items
+      description: items wajib kecuali rfqOfferId diisi (ASUMSI A-106)
       properties:
+        rfqOfferId:
+          type: integer
+          nullable: true
+          description: 'ASUMSI A-106: id putaran penawaran harga RFQ berstatus accepted; item dan harga dari penawaran, items diabaikan'
         items:
           type: array
           minItems: 1
@@ -9797,6 +11094,10 @@ components:
           description: berat × qty
         available:
           type: integer
+        stockTracked:
+          type: boolean
+          description: 'ASUMSI A-106: false = baris penawaran RFQ tanpa stok (produk harga Penawaran atau made_to_order); selalu true untuk keranjang
+            biasa'
         factory:
           allOf:
           - $ref: '#/components/schemas/FactoryBrief'
@@ -9867,6 +11168,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/QuoteItem'
+        categoryId:
+          type: integer
+          description: 'ASUMSI A-102: satu kategori per order; disimpan di orders.category_id saat checkout'
+        rfqOfferId:
+          type: integer
+          nullable: true
+          description: 'ASUMSI A-106: penawaran RFQ yang dipakai quote; null untuk keranjang biasa'
         subtotal:
           type: integer
         discountTotal:
@@ -10094,6 +11402,12 @@ components:
           description: hanya order IDR
         autoCompleteDays:
           type: integer
+        allowMultiFactoryOrders:
+          type: boolean
+          description: 'ASUMSI A-107: false = FE memisah kelompok checkout per kategori + pabrik asal; server 422 MIXED_FACTORIES'
+        rfqOfferAllowVoucher:
+          type: boolean
+          description: 'ASUMSI A-110: false = kolom voucher disembunyikan di checkout penawaran harga'
         deliveryTerms:
           type: array
           items:
@@ -11154,7 +12468,9 @@ components:
           type: integer
     CommerceSettings:
       type: object
-      description: Disimpan di tabel settings grup commerce (key commerce.<snake_case>, is_public=false); default config ikn.commerce.defaults
+      description: Disimpan di tabel settings grup commerce (key commerce.<snake_case>, is_public=false); default config ikn.commerce.defaults.
+        Sejak 2026-11-30 invoicePrefix tidak dikembalikan dan diabaikan bila dikirim (prefix invoice hanya di kategori produk, ASUMSI A-102; setting
+        internal commerce.invoice_prefix tetap sebagai cadangan order tanpa kategori)
       properties:
         paymentDueHours:
           type: integer
@@ -11182,11 +12498,6 @@ components:
           minimum: 0
           maximum: 168
           example: 2
-        invoicePrefix:
-          type: string
-          maxLength: 40
-          example: PMS/X/INV/RA
-          description: nomor invoice = {prefix}/{urut per bulan}/{bulan Romawi}/{tahun}; huruf, angka, titik, strip, garis miring
         invoiceSignerName:
           type: string
           maxLength: 120
@@ -11243,6 +12554,26 @@ components:
           maximum: 60
           example: 3
           description: 'ASUMSI A-97: selama termin terlambat, pengingat tiap N hari sejak pengingat terakhir; 0 = mati'
+        rfqOfferValidDays:
+          type: integer
+          minimum: 1
+          maximum: 90
+          example: 14
+          description: 'ASUMSI A-106: masa berlaku bawaan penawaran harga RFQ bila admin tidak mengisi validUntil (hari)'
+        rfqOfferMaxDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+          example: 60
+          description: 'ASUMSI A-106: validUntil penawaran harga RFQ paling lama N hari dari sekarang'
+        rfqOfferAllowVoucher:
+          type: boolean
+          default: true
+          description: 'ASUMSI A-110: false = order dari penawaran harga RFQ tidak menerima voucher (409 VOUCHER_INVALID reason rfq_offer)'
+        allowMultiFactoryOrders:
+          type: boolean
+          default: true
+          description: 'ASUMSI A-107: false = item satu order (keranjang, checkout, penawaran RFQ) wajib dari satu pabrik asal (422 MIXED_FACTORIES)'
     OrderStatus:
       type: string
       description: awaiting_freight = order CIF menunggu penawaran ongkir disepakati (ASUMSI A-89, kontrak 11.12); belum ada payment maupun batas
@@ -11271,9 +12602,14 @@ components:
     CheckoutInput:
       type: object
       required:
-      - items
       - paymentMethodCode
+      description: items wajib kecuali rfqOfferId diisi (ASUMSI A-106)
       properties:
+        rfqOfferId:
+          type: integer
+          nullable: true
+          description: 'ASUMSI A-106: checkout putaran penawaran harga RFQ berstatus accepted; item, harga satuan, dan kategori dari penawaran
+            (items diabaikan); satu order per penawaran'
         items:
           type: array
           minItems: 1
@@ -11856,6 +13192,12 @@ components:
       properties:
         id:
           type: integer
+        kind:
+          type: string
+          enum:
+          - general
+          - signed_invoice
+          description: 'ASUMSI A-103: signed_invoice = scan invoice bertanda tangan (tampil di Order.signedInvoice, tidak di attachments[])'
         label:
           type: string
           nullable: true
@@ -12504,9 +13846,40 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OrderAttachment'
+          description: lampiran kind general saja
         canAttach:
           type: boolean
-          description: true untuk order yang sudah dibayar (paid … completed)
+          description: true untuk order yang sudah dibayar (paid … completed); berlaku juga untuk unggah invoice bertanda tangan
+        signedInvoice:
+          allOf:
+          - $ref: '#/components/schemas/OrderAttachment'
+          nullable: true
+          description: 'ASUMSI A-103: scan invoice bertanda tangan (satu per order); null bila belum diunggah'
+        rfqOffer:
+          type: object
+          nullable: true
+          description: 'ASUMSI A-106: penawaran harga RFQ asal order; null untuk order dari keranjang'
+          properties:
+            offerId:
+              type: integer
+            round:
+              type: integer
+              nullable: true
+            rfqNumber:
+              type: string
+              nullable: true
+              example: RFQ-202611-0002
+        category:
+          type: object
+          nullable: true
+          description: 'ASUMSI A-102: kategori produk order (prefix invoice); null untuk order lama campuran'
+          properties:
+            id:
+              type: integer
+            slug:
+              type: string
+            name:
+              $ref: '#/components/schemas/I18n'
         proforma:
           allOf:
           - $ref: '#/components/schemas/Proforma'
@@ -13677,6 +15050,33 @@ components:
           type: integer
           description: 'sisa detik pemirsa masih boleh mengedit/menarik pesan ini; 0 = bukan pesannya (admin: bukan ia pengirimnya), sudah ditarik,
             atau lewat batas. FE menghitung tenggat dari saat respons diterima'
+        attachment:
+          type: object
+          nullable: true
+          description: 'ASUMSI A-104: lampiran berkas; null bila tanpa lampiran atau pesan ditarik. url = /api/v1/files/{media} (sesi) atau /api/v1/chat/guest/files/{media}?token=
+            (respons tamu)'
+          properties:
+            mediaId:
+              type: integer
+            url:
+              type: string
+            originalName:
+              type: string
+            mime:
+              type: string
+            size:
+              type: integer
+            kind:
+              type: string
+              enum:
+              - image
+              - pdf
+            width:
+              type: integer
+              nullable: true
+            height:
+              type: integer
+              nullable: true
     CustomerChatConversation:
       type: object
       nullable: true
@@ -13715,6 +15115,10 @@ components:
           type: integer
           example: 60
           description: ikn.chat.edit_window_seconds (env CHAT_EDIT_WINDOW_SECONDS); 0 = edit/tarik dimatikan
+        attachmentMaxKb:
+          type: integer
+          example: 5120
+          description: 'ASUMSI A-104: setting chat.attachment_max_kb (juga di GET /admin/chats/{id})'
     AdminChatConversation:
       type: object
       properties:
@@ -13794,6 +15198,634 @@ components:
               type: integer
             name:
               type: string
+    RequestConfig:
+      type: object
+      properties:
+        businessTypes:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                enum:
+                - manufacturer
+                - distributor
+                - contractor
+                - plantation
+                - mining
+                - government
+                - other
+              label:
+                $ref: '#/components/schemas/I18n'
+        maxItems:
+          type: integer
+          example: 20
+        attachmentMimes:
+          type: array
+          items:
+            type: string
+        attachmentMaxKb:
+          type: integer
+          example: 10240
+    RequestAddress:
+      type: object
+      required:
+      - countryCode
+      - addressLine
+      properties:
+        countryCode:
+          type: string
+          example: ID
+          description: ISO 3166-1 alpha-2 dari GET /countries
+        provinceCode:
+          type: string
+          nullable: true
+          example: '12'
+          description: wajib bila ID
+        regencyCode:
+          type: string
+          nullable: true
+          example: '12.71'
+          description: wajib bila ID; anak provinceCode
+        province:
+          type: string
+          nullable: true
+          description: wajib bila bukan ID; untuk ID diisi server
+        city:
+          type: string
+          nullable: true
+          description: wajib bila bukan ID; untuk ID diisi server
+        addressLine:
+          type: string
+          maxLength: 1000
+        postalCode:
+          type: string
+          nullable: true
+          maxLength: 12
+        lat:
+          type: number
+          nullable: true
+        lng:
+          type: number
+          nullable: true
+    RequesterInput:
+      type: object
+      required:
+      - companyName
+      - businessType
+      - companyAddress
+      - picName
+      - picPhone
+      - picEmail
+      properties:
+        companyName:
+          type: string
+          maxLength: 160
+        businessType:
+          type: string
+          enum:
+          - manufacturer
+          - distributor
+          - contractor
+          - plantation
+          - mining
+          - government
+          - other
+        businessTypeOther:
+          type: string
+          nullable: true
+          maxLength: 120
+          description: wajib bila businessType = other
+        companyAddress:
+          $ref: '#/components/schemas/RequestAddress'
+        picName:
+          type: string
+          maxLength: 120
+        picPhone:
+          type: string
+          description: E.164 (App\Rules\PhoneNumber)
+        picEmail:
+          type: string
+          format: email
+        remark:
+          type: string
+          nullable: true
+          maxLength: 2000
+    RequestItemInput:
+      type: object
+      required:
+      - productId
+      - quantity
+      properties:
+        productId:
+          type: integer
+          description: produk terbit
+        quantity:
+          type: number
+          minimum: 0.01
+        specNote:
+          type: string
+          nullable: true
+          maxLength: 1000
+    QuoteRequestInput:
+      allOf:
+      - $ref: '#/components/schemas/RequesterInput'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            minItems: 1
+            maxItems: 20
+            items:
+              $ref: '#/components/schemas/RequestItemInput'
+          productSlug:
+            type: string
+            nullable: true
+            description: produk asal (disimpan di source)
+    SampleRequestInput:
+      allOf:
+      - $ref: '#/components/schemas/QuoteRequestInput'
+      - type: object
+        properties:
+          shippingSameAsCompany:
+            type: boolean
+          shippingAddress:
+            $ref: '#/components/schemas/RequestAddress'
+    RequestReceipt:
+      type: object
+      properties:
+        number:
+          type: string
+          example: SMP-202611-0001
+        kind:
+          type: string
+          enum:
+          - rfq
+          - sample
+        status:
+          type: string
+          example: new
+        createdAt:
+          type: string
+    RequestSummary:
+      type: object
+      properties:
+        number:
+          type: string
+        kind:
+          type: string
+          enum:
+          - rfq
+          - sample
+        status:
+          type: string
+        companyName:
+          type: string
+        businessType:
+          type: string
+        picName:
+          type: string
+        picEmail:
+          type: string
+        countryCode:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        itemCount:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productName:
+                $ref: '#/components/schemas/I18n'
+              quantity:
+                type: number
+              unit:
+                type: string
+                nullable: true
+        isGuest:
+          type: boolean
+        createdAt:
+          type: string
+        statusChangedAt:
+          type: string
+          nullable: true
+        shippingPayer:
+          type: string
+          enum:
+          - ikn
+          - customer
+          nullable: true
+          description: hanya sampel
+    RequestHistoryEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        fromStatus:
+          type: string
+          nullable: true
+        toStatus:
+          type: string
+        note:
+          type: string
+          nullable: true
+        actorType:
+          type: string
+          enum:
+          - admin
+          - customer
+          - guest
+          - system
+        actorName:
+          type: string
+          nullable: true
+          description: nama admin hanya di mode admin
+        meta:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+    RequestDetail:
+      type: object
+      properties:
+        number:
+          type: string
+        kind:
+          type: string
+          enum:
+          - rfq
+          - sample
+        status:
+          type: string
+        companyName:
+          type: string
+        businessType:
+          type: string
+        businessTypeOther:
+          type: string
+          nullable: true
+        businessTypeLabel:
+          $ref: '#/components/schemas/I18n'
+        companyAddress:
+          $ref: '#/components/schemas/RequestAddress'
+        picName:
+          type: string
+        picPhone:
+          type: string
+        picEmail:
+          type: string
+        remark:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              productId:
+                type: integer
+                nullable: true
+              productSlug:
+                type: string
+                nullable: true
+              productName:
+                $ref: '#/components/schemas/I18n'
+              quantity:
+                type: number
+              unit:
+                type: string
+                nullable: true
+              specNote:
+                type: string
+                nullable: true
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestHistoryEntry'
+        createdAt:
+          type: string
+        statusChangedAt:
+          type: string
+          nullable: true
+        attachment:
+          type: object
+          nullable: true
+          description: hanya RFQ; url bertoken untuk pemohon tanpa login, /files/{id} untuk sesi login
+          properties:
+            id:
+              type: integer
+            url:
+              type: string
+            mime:
+              type: string
+            size:
+              type: integer
+            originalName:
+              type: string
+        shippingSameAsCompany:
+          type: boolean
+          description: hanya sampel
+        shippingAddress:
+          $ref: '#/components/schemas/RequestAddress'
+        shippingPayer:
+          type: string
+          enum:
+          - ikn
+          - customer
+          nullable: true
+        decisionNote:
+          type: string
+          nullable: true
+        courier:
+          type: string
+          nullable: true
+        trackingNumber:
+          type: string
+          nullable: true
+        shippedAt:
+          type: string
+          nullable: true
+        deliveredAt:
+          type: string
+          nullable: true
+        locale:
+          type: string
+          description: hanya admin
+        user:
+          type: object
+          nullable: true
+          description: hanya admin
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            email:
+              type: string
+        source:
+          type: object
+          nullable: true
+          description: hanya admin (ip
+          userAgent: null
+          productSlug): null
+        allowedTransitions:
+          type: array
+          items:
+            type: string
+          description: hanya admin; RFQ = transisi manual (in_progress, closed, cancelled)
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/RfqOffer'
+          description: hanya RFQ; semua putaran, terbaru dulu (ASUMSI A-106)
+        activeOffer:
+          allOf:
+          - $ref: '#/components/schemas/RfqOffer'
+          nullable: true
+          description: putaran proposed/accepted yang berjalan
+        offerAccess:
+          $ref: '#/components/schemas/RfqOfferAccess'
+        offerDefaults:
+          $ref: '#/components/schemas/RfqOfferDefaults'
+    RfqOfferInput:
+      type: object
+      required:
+      - lines
+      properties:
+        currency:
+          type: string
+          enum:
+          - IDR
+          - USD
+          nullable: true
+          description: wajib bila RFQ tanpa akun customer; selain itu harus sama dengan mata uang akun
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required:
+            - productId
+            - qty
+            - unitPrice
+            properties:
+              productId:
+                type: integer
+              qty:
+                type: integer
+                minimum: 1
+              unitPrice:
+                type: integer
+                minimum: 1
+                description: satuan terkecil mata uang (IDR rupiah
+                USD sen): null
+              note:
+                type: string
+                nullable: true
+                maxLength: 500
+        validUntil:
+          type: string
+          nullable: true
+          description: kosong = sekarang + rfqOfferValidDays; paling lama rfqOfferMaxDays
+        note:
+          type: string
+          nullable: true
+          maxLength: 1000
+    RfqOfferLine:
+      type: object
+      properties:
+        id:
+          type: integer
+        productId:
+          type: integer
+          nullable: true
+        productSlug:
+          type: string
+          nullable: true
+        productCode:
+          type: string
+          nullable: true
+        productName:
+          $ref: '#/components/schemas/I18n'
+        unit:
+          type: string
+          nullable: true
+        categoryId:
+          type: integer
+          nullable: true
+        qty:
+          type: integer
+        unitPrice:
+          type: integer
+          description: satuan terkecil
+        lineTotal:
+          type: integer
+        note:
+          type: string
+          nullable: true
+    RfqOffer:
+      type: object
+      properties:
+        id:
+          type: integer
+        round:
+          type: integer
+        proposedBy:
+          type: string
+          enum:
+          - admin
+          - customer
+        currency:
+          type: string
+          enum:
+          - IDR
+          - USD
+        categoryId:
+          type: integer
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/RfqOfferLine'
+        subtotal:
+          type: integer
+        note:
+          type: string
+          nullable: true
+        responseNote:
+          type: string
+          nullable: true
+          description: alasan tolak customer
+        validUntil:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - proposed
+          - accepted
+          - rejected
+          - countered
+          - superseded
+          - expired
+          - ordered
+        expired:
+          type: boolean
+        createdBy:
+          type: object
+          nullable: true
+          description: hanya admin
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+        createdAt:
+          type: string
+        respondedAt:
+          type: string
+          nullable: true
+        acceptedAt:
+          type: string
+          nullable: true
+        orderedAt:
+          type: string
+          nullable: true
+        orderNumber:
+          type: string
+          nullable: true
+    RfqOfferAccess:
+      type: object
+      properties:
+        canRespond:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+          enum:
+          - login_required
+          - email_mismatch
+          - not_active
+          - not_verified
+          - currency_mismatch
+          - null
+        email:
+          type: string
+          description: email PIC
+        accountCurrency:
+          type: string
+          nullable: true
+    RfqOfferDefaults:
+      type: object
+      properties:
+        currency:
+          type: string
+          nullable: true
+        currencyLocked:
+          type: boolean
+        allowMultiFactoryOrders:
+          type: boolean
+          description: setting commerce (ASUMSI A-107); false = form admin memperingatkan baris lintas pabrik dan server menolak 422 MIXED_FACTORIES
+        customer:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            email:
+              type: string
+            status:
+              type: string
+            market:
+              type: string
+        validDays:
+          type: integer
+        maxDays:
+          type: integer
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              productId:
+                type: integer
+              productSlug:
+                type: string
+              productCode:
+                type: string
+                nullable: true
+              productName:
+                $ref: '#/components/schemas/I18n'
+              unit:
+                type: string
+                nullable: true
+              categoryId:
+                type: integer
+                nullable: true
+              categoryName:
+                type: object
+                nullable: true
+              qty:
+                type: integer
+              unitPrice:
+                type: integer
+                nullable: true
+              note:
+                type: string
+                nullable: true
   parameters:
     OrderNumber:
       name: number

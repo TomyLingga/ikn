@@ -77,6 +77,8 @@ export interface UploadLimits {
   proofKb: number;
   attachmentKb: number;
   wbsKb: number;
+  /** Lampiran live chat (setting chat.attachment_max_kb, ASUMSI A-104). */
+  chatKb: number;
   serverKb: number;
 }
 
@@ -88,6 +90,7 @@ export const DEFAULT_UPLOAD_LIMITS: UploadLimits = {
   proofKb: 5 * 1024,
   attachmentKb: 10 * 1024,
   wbsKb: 10 * 1024,
+  chatKb: 5 * 1024,
   serverKb: 0,
 };
 
@@ -102,6 +105,10 @@ export function uploadLimitKb(path: string, file: File, limits: UploadLimits): n
   const p = path.split('?')[0] || '';
   if (/\/proof$/.test(p)) return limits.proofKb;
   if (/\/attachments$/.test(p)) return limits.attachmentKb;
+  // Lampiran permintaan penawaran (RFQ, ASUMSI A-100): PDF/gambar ≤ config requests.attachment_max_kb (10 MB, sama dengan lampiran order).
+  if (/^\/quote-requests$/.test(p)) return limits.attachmentKb;
+  // Pesan chat berlampiran: /customer/chat/messages, /chat/guest/messages, /admin/chats/{id}/messages.
+  if (/(^|\/)chats?(\/|$)/.test(p) && /\/messages$/.test(p)) return limits.chatKb;
   if (/^\/(admin\/)?wbs/.test(p) || p.startsWith('/admin/help-guide')) return limits.wbsKb;
   const kind = kindOf(file);
   return kind === 'video' ? limits.videoKb : kind === 'image' ? limits.imageKb : limits.documentKb;

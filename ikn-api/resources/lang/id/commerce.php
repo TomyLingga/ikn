@@ -242,6 +242,12 @@ return [
             'bl_date' => 'Tanggal B/L',
             'confirm_on_board' => 'Setelah barang sampai di pelabuhan tujuan, konfirmasi penerimaannya di halaman pesanan.',
         ],
+        'signed_invoice' => [
+            'subject' => 'Invoice bertanda tangan :invoice (pesanan :number)',
+            'intro' => 'Scan invoice :invoice yang sudah ditandatangani untuk pesanan Anda sudah tersedia. Unduh dari halaman pesanan, bagian "Invoice bertanda tangan".',
+            'intro_replaced' => 'Kami mengganti scan invoice :invoice bertanda tangan untuk pesanan Anda dengan berkas yang baru. Unduh versi terbaru dari halaman pesanan, bagian "Invoice bertanda tangan".',
+            'invoice_label' => 'Nomor invoice',
+        ],
         'proforma' => [
             'subject' => 'Proforma invoice :label untuk pesanan :number',
             'intro' => 'Proforma invoice :label untuk pesanan Anda sudah terbit. Anda bisa melihat dan mencetaknya di halaman pesanan.',

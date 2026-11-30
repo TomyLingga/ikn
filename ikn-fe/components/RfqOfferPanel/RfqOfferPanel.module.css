@@ -1,0 +1,37 @@
+/* Penawaran harga RFQ (ASUMSI A-106) untuk pemohon dan panel admin. Warna dari token tema (A-91), tanpa hex merek. */
+.card { min-width: 0; padding: 18px 20px; border: 1px solid var(--line); border-left: 4px solid var(--tm-accent, var(--primary)); border-radius: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.title { margin: 0; font-size: 1.05rem; }
+.round { color: var(--ink-soft); font-weight: 400; font-size: 0.86rem; }
+.sub { margin: 4px 0 0; color: var(--ink-soft); font-size: 0.86rem; }
+.lines { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.lines th { text-align: left; font-weight: 600; color: var(--ink-soft); font-size: 0.78rem; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.lines td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.lines tfoot td { font-weight: 600; border-bottom: 0; }
+.num { text-align: right; white-space: nowrap; }
+.code { color: var(--ink-soft); font-family: var(--font-mono, monospace); font-size: 0.76rem; }
+.lineNote { display: block; color: var(--ink-soft); font-size: 0.82rem; margin-top: 2px; }
+.priceInput { width: 150px; max-width: 100%; text-align: right; }
+.hint { margin: 0; color: var(--ink-soft); font-size: 0.84rem; }
+.note { margin: 0; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); white-space: pre-line; font-size: 0.9rem; }
+.info { margin: 0; font-size: 0.92rem; }
+.info a, .blocked a { color: var(--tm-accent-ink, var(--primary)); text-decoration: underline; }
+.blocked { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--warn-tint, color-mix(in srgb, var(--ink) 5%, transparent)); }
+.blocked p { margin: 0; font-size: 0.9rem; line-height: 1.5; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.form { display: flex; flex-direction: column; gap: 10px; }
+.form label { display: flex; flex-direction: column; gap: 4px; }
+.checkout { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 8px; background: var(--ok-tint, color-mix(in srgb, var(--ink) 5%, transparent)); }
+.checkout p { margin: 0; font-size: 0.92rem; }
+.history summary { cursor: pointer; font-size: 0.9rem; color: var(--ink-soft); }
+.history ol { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.history li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 0.86rem; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.histRight { display: inline-flex; align-items: center; gap: 8px; }
+
+@media (max-width: 720px) {
+  .lines thead { display: none; }
+  .lines tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .lines td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }
+  .lines td::before { content: attr(data-label); color: var(--ink-soft); font-size: 0.8rem; text-align: left; }
+  .lines tfoot td:first-child::before { content: ''; }
+}

@@ -16,7 +16,14 @@ class OrderItem extends Model
         'product_snapshot' => 'array',
         'qty' => 'integer',
         'weight_gram' => 'integer',
+        'stock_tracked' => 'boolean',
     ];
+
+    /** false untuk baris order dari penawaran RFQ yang produknya tidak memakai stok (ASUMSI A-106). */
+    public function tracksStock(): bool
+    {
+        return $this->stock_tracked === null || (bool) $this->stock_tracked;
+    }
 
     public function order()
     {

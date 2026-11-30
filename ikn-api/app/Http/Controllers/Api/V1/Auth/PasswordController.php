@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\ResetPasswordRequest;
 use App\Models\User;
+use App\Services\Account\CustomerPasswordService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -33,9 +34,15 @@ class PasswordController extends ApiController
                 'token' => $request->input('token'),
             ],
             function (User $user, string $password) {
+                // Kewajiban ganti dari admin (ASUMSI A-108) terpenuhi lewat tautan reset juga, asal kata sandinya baru.
+                if ($user->mustChangePassword()) {
+                    app(CustomerPasswordService::class)->assertDiffers($user, $password);
+                }
+
                 $user->forceFill([
                     'password' => Hash::make($password),
                     'remember_token' => Str::random(60),
+                    'must_change_password' => false,
                 ])->save();
 
                 event(new PasswordReset($user));

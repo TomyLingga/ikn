@@ -11,6 +11,7 @@ import { openCartDrawer, openChat, useShopPaths } from '@/lib/shop';
 import { tr } from '@/lib/cms';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { priceUnavailable, productPrice } from '@/lib/commerce';
+import { requestFormHref } from '@/lib/requests';
 import type { Product } from '@/lib/types';
 import NumberInput from '@/components/NumberInput';
 
@@ -27,6 +28,41 @@ export default function AddToCart({ product }: { product: Product }) {
   const moq = Math.max(1, product.moq || 1);
   const [qty, setQty] = useState(moq);
   const [added, setAdded] = useState(false);
+  // Minta penawaran/sampel (ASUMSI A-100, A-101): tamu ke /permintaan/..., portal tetap di /dashboard/permintaan/...
+  const rfqHref = requestFormHref('rfq', shop.portal, product.slug);
+  const sampleHref = requestFormHref('sample', shop.portal, product.slug);
+  const requestLinks = (withQuote: boolean) => (
+    <div className="pd-request-links">
+      {withQuote && (
+        <Link href={rfqHref} className="btn btn-line btn-sm">
+          <Icon name="tag" size={15} /> {t('Minta penawaran', 'Request a quote')}
+        </Link>
+      )}
+      <Link href={sampleHref} className="btn btn-line btn-sm">
+        <Icon name="flask" size={15} /> {t('Minta sampel', 'Request samples')}
+      </Link>
+    </div>
+  );
+
+  // Produk harga "Penawaran": siapa pun (tamu atau customer) mengisi formulir RFQ dengan produk terpilih.
+  if (product.priceMode === 'quote') {
+    return (
+      <div className="pd-buy">
+        <p className="pd-quote-note">
+          {t(
+            'Produk ini dijual berdasarkan spesifikasi. Kirim permintaan penawaran; tim penjualan kami membalas lewat email.',
+            'This product is sold to specification. Send a quote request; our sales team replies by email.',
+          )}
+        </p>
+        <div className="pd-buy-actions">
+          <Link href={rfqHref} className="btn btn-solid btn-block">
+            {t('Minta penawaran', 'Request a quote')} <Icon name="arrow" />
+          </Link>
+        </div>
+        {requestLinks(false)}
+      </div>
+    );
+  }
 
   if (!customer) {
     return (
@@ -47,28 +83,7 @@ export default function AddToCart({ product }: { product: Product }) {
             {t('Masuk untuk memesan', 'Log in to order')} <Icon name="arrow" />
           </Link>
         </div>
-      </div>
-    );
-  }
-
-  if (product.priceMode === 'quote') {
-    return (
-      <div className="pd-buy">
-        <p className="pd-quote-note">
-          {t(
-            'Produk ini dijual berdasarkan spesifikasi. Hubungi tim marketing kami untuk penawaran dan ketersediaan.',
-            'This product is sold to specification. Contact our marketing team for a quotation and availability.',
-          )}
-        </p>
-        {shop.portal ? (
-          <button type="button" className="btn btn-solid btn-block" onClick={askSeller}>
-            <Icon name="chat" /> {t('Minta penawaran lewat chat', 'Request a quote via chat')}
-          </button>
-        ) : (
-          <Link href={`/kontak?type=quote&product=${encodeURIComponent(product.slug)}`} className="btn btn-solid btn-block">
-            {t('Minta penawaran', 'Request a quote')} <Icon name="arrow" />
-          </Link>
-        )}
+        {requestLinks(true)}
       </div>
     );
   }
@@ -79,18 +94,17 @@ export default function AddToCart({ product }: { product: Product }) {
       <div className="pd-buy">
         <p className="pd-quote-note">
           {t(
-            'Produk ini belum punya harga untuk pasar ekspor. Hubungi tim marketing kami untuk penawaran.',
-            'This product has no export price yet. Contact our marketing team for a quotation.',
+            'Produk ini belum punya harga untuk pasar ekspor. Kirim permintaan penawaran kepada tim kami.',
+            'This product has no export price yet. Send a quote request to our team.',
           )}
         </p>
-        {shop.portal ? (
-          <button type="button" className="btn btn-solid btn-block" onClick={askSeller}>
-            <Icon name="chat" /> {t('Hubungi kami lewat chat', 'Contact us via chat')}
+        <Link href={rfqHref} className="btn btn-solid btn-block">
+          {t('Minta penawaran', 'Request a quote')} <Icon name="arrow" />
+        </Link>
+        {shop.portal && (
+          <button type="button" className="pd-text-btn" onClick={askSeller}>
+            <Icon name="chat" size={16} /> {t('Hubungi kami lewat chat', 'Contact us via chat')}
           </button>
-        ) : (
-          <Link href={`/kontak?type=quote&product=${encodeURIComponent(product.slug)}`} className="btn btn-solid btn-block">
-            {t('Hubungi kami', 'Contact us')} <Icon name="arrow" />
-          </Link>
         )}
       </div>
     );
@@ -181,6 +195,9 @@ export default function AddToCart({ product }: { product: Product }) {
             <button type="button" className="pd-text-btn" onClick={openCartDrawer}>
               <Icon name="bag" size={16} /> {t('Lihat keranjang', 'View cart')}
             </button>
+            <Link href={sampleHref} className="pd-text-btn">
+              <Icon name="flask" size={16} /> {t('Minta sampel', 'Request samples')}
+            </Link>
           </div>
         </>
       ) : (
@@ -191,6 +208,7 @@ export default function AddToCart({ product }: { product: Product }) {
           <Link href={shop.cart} className="btn btn-line btn-block">
             {t('Lihat keranjang', 'View cart')} <Icon name="arrow" />
           </Link>
+          {requestLinks(true)}
         </div>
       )}
     </div>

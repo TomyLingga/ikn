@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { confirmDialog } from '@/components/ConfirmDialog';
-import { ApiError, errorMessage } from '@/lib/api';
+import { ApiError, errorMessage, type ApiOptions } from '@/lib/api';
 import type { ChatMessage, ChatThreadPage, Lang } from '@/lib/types';
 
 // Logika bersama keempat permukaan live chat (widget customer, widget tamu, halaman chat admin, dock admin):
@@ -15,6 +15,27 @@ import type { ChatMessage, ChatThreadPage, Lang } from '@/lib/types';
 export function stampMessage(message: ChatMessage, receivedAt = Date.now()): ChatMessage {
   const seconds = message.retracted ? 0 : message.editableSeconds ?? 0;
   return { ...message, editableUntil: seconds > 0 ? receivedAt + seconds * 1000 : 0 };
+}
+
+/** Jenis berkas lampiran chat (ASUMSI A-104): sama dengan config ikn.chat.attachment_mimes di API. */
+export const CHAT_ATTACHMENT_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+export const CHAT_ATTACHMENT_ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf,' + CHAT_ATTACHMENT_MIMES.join(',');
+
+/**
+ * Opsi POST kirim pesan: JSON biasa, atau multipart bila ada lampiran. Multipart lewat lib/api (XHR + dialog unggah,
+ * ukuran dicek dulu terhadap `chatKb` dari GET /upload-limits). `fields` berisi body, token tamu, rujukan produk/order.
+ */
+export function chatSendOptions(fields: { body: string; token?: string; context?: Record<string, string> }, file: File | null): ApiOptions {
+  if (!file) {
+    const { body, token, context } = fields;
+    return { method: 'POST', body: { body, ...(token ? { token } : {}), ...(context ? { context } : {}) } };
+  }
+  const form = new FormData();
+  form.append('file', file);
+  if (fields.body) form.append('body', fields.body);
+  if (fields.token) form.append('token', fields.token);
+  for (const [key, value] of Object.entries(fields.context || {})) form.append(`context[${key}]`, value);
+  return { method: 'POST', formData: form };
 }
 
 /** initial = halaman terbaru saat utas dibuka, poll = `?after=&rev=`, older = halaman `?before=`. */
@@ -31,6 +52,7 @@ export function useChatMessages() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [editWindow, setEditWindow] = useState(0);
+  const [attachmentMaxKb, setAttachmentMaxKb] = useState(0);
   const list = useRef<ChatMessage[]>([]);
   const lastId = useRef(0);
   const revision = useRef(0);
@@ -76,6 +98,7 @@ export function useChatMessages() {
     (page: PageWithRevision, mode: ChatPageMode, forToken?: number): boolean => {
       if (forToken !== undefined && forToken !== generation.current) return false;
       if (typeof page.editWindowSeconds === 'number') setEditWindow(page.editWindowSeconds);
+      if (typeof page.attachmentMaxKb === 'number') setAttachmentMaxKb(page.attachmentMaxKb);
 
       let incoming = page.messages || [];
       if (mode === 'poll' && page.changed && page.changed.length > 0) {
@@ -129,7 +152,7 @@ export function useChatMessages() {
     [applyPage],
   );
 
-  return { messages, hasMore, loadingOlder, editWindow, reset, token, upsert, applyPage, pollQuery, loadOlder };
+  return { messages, hasMore, loadingOlder, editWindow, attachmentMaxKb, reset, token, upsert, applyPage, pollQuery, loadOlder };
 }
 
 export type ChatMessages = ReturnType<typeof useChatMessages>;

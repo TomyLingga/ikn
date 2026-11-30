@@ -7,7 +7,7 @@ import Icon from '@/components/Icon';
 import Spinner from '@/components/Spinner';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import { toast } from '@/components/Toast';
-import { ChatComposer, ChatThread, useChatEditing, useChatMessages } from '@/components/chat';
+import { ChatComposer, ChatThread, chatSendOptions, useChatEditing, useChatMessages } from '@/components/chat';
 import { AdminPageHead } from '@/components/admin/AdminPage';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, type Envelope } from '@/lib/api';
@@ -62,10 +62,11 @@ function AdminChat() {
   const [listError, setListError] = useState('');
 
   const [active, setActive] = useState<AdminChatConversation | null>(null);
-  const { messages, hasMore, loadingOlder, editWindow, reset: resetMessages, token: threadToken, upsert, applyPage, pollQuery, loadOlder: loadOlderPage } = useChatMessages();
+  const { messages, hasMore, loadingOlder, editWindow, attachmentMaxKb, reset: resetMessages, token: threadToken, upsert, applyPage, pollQuery, loadOlder: loadOlderPage } = useChatMessages();
   const [threadLoading, setThreadLoading] = useState(false);
   const [threadError, setThreadError] = useState('');
   const [draft, setDraft] = useState('');
+  const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const activeId = active?.id ?? null;
@@ -147,6 +148,7 @@ function AdminChat() {
       const forThread = threadToken();
       setActive(conversation);
       setDraft('');
+      setFile(null);
       setThreadError('');
       setThreadLoading(true);
       try {
@@ -168,6 +170,7 @@ function AdminChat() {
     resetEditing();
     setActive(null);
     setDraft('');
+    setFile(null);
     setThreadError('');
     setThreadLoading(false);
   };
@@ -219,13 +222,14 @@ function AdminChat() {
 
   async function send() {
     const body = draft.trim();
-    if (!activeId || !body || sending) return;
+    if (!activeId || (!body && !file) || sending) return;
     setSending(true);
     setThreadError('');
     try {
-      const res = await api<{ conversation: AdminChatConversation; message: ChatMessage }>(`/admin/chats/${activeId}/messages`, { method: 'POST', body: { body } });
+      const res = await api<{ conversation: AdminChatConversation; message: ChatMessage }>(`/admin/chats/${activeId}/messages`, chatSendOptions({ body }, file));
       upsert([res.message]);
       setDraft('');
+      setFile(null);
       setActive(res.conversation);
       void loadList();
     } catch (err) {
@@ -453,6 +457,9 @@ function AdminChat() {
                 placeholder={t('Tulis balasan… (Enter untuk kirim)', 'Write a reply… (Enter to send)')}
                 editing={editing}
                 onCancelEdit={cancelEdit}
+                file={file}
+                onFileChange={setFile}
+                maxFileKb={attachmentMaxKb || undefined}
               />
             </>
           )}

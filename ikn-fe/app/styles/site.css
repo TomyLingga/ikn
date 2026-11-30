@@ -874,6 +874,22 @@
 .site-v2 .logo-card.is-text { height: 108px; }
 .site-v2 .logo-card-word { font-size: 1.1rem; font-weight: 750; letter-spacing: -0.01em; line-height: 1.15; color: #102d50; }
 .site-v2 .logo-card.is-text .logo-card-name { font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; }
+/* customer_logos tanpa logo (show_logos mati, 2026-11-30): nama sebagai chip teks, lalu tombol opsional. */
+.site-v2 .logo-names { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.site-v2 .logo-names li { display: inline-flex; }
+.site-v2 .logo-names li,
+.site-v2 .logo-names a { padding: 10px 16px; border: 1px solid var(--hv-line-strong); border-radius: 999px; background: var(--surface); font-size: 0.95rem; font-weight: 600; line-height: 1.25; color: var(--hv-heading); }
+.site-v2 .logo-names li:has(> a) { padding: 0; border: 0; background: none; }
+.site-v2 .logo-names a { text-decoration: none; }
+.site-v2 .logo-names a:hover,
+.site-v2 .logo-names a:focus-visible { border-color: var(--tm-accent); }
+.site-v2 .logo-cta { display: flex; margin-top: clamp(24px, 3vw, 36px); }
+/* link_cards berisi tepat 5 kartu (Kemitraan "permintaan-produk" sejak 2026-11-30): 3 + 2 rata, bukan 4 + 1. */
+@media (min-width: 900px) {
+  .site-v2 .link-cards:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .site-v2 .link-cards:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+  .site-v2 .link-cards:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }
+}
 
 /* ---------- Peta pelanggan ---------- */
 .site-v2 .cmap-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 48px; flex-wrap: wrap; margin-bottom: clamp(24px, 3vw, 36px); }
@@ -903,6 +919,9 @@
 .site-v2 .cmap-region dl > div { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--hv-line); }
 .site-v2 .cmap-region dt { font-size: 0.78rem; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--hv-blue); }
 .site-v2 .cmap-region dd { font-size: 0.9rem; color: var(--hv-heading); }
+/* Tanpa nama pelanggan (show_customers mati, 2026-11-30): nama negara saja, dua kolom per kawasan. */
+.site-v2 .cmap-countries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; list-style: none; margin: 0; padding: 0; }
+.site-v2 .cmap-countries li { padding: 9px 0; border-bottom: 1px solid var(--hv-line); font-size: 0.95rem; font-weight: 550; color: var(--hv-heading); }
 .site-v2 .cmap-marquee { margin-top: clamp(28px, 4vw, 48px); }
 
 /* ---------- Kartu sertifikat detail ---------- */

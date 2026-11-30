@@ -47,6 +47,8 @@ Route::prefix('customer')->middleware(['auth:sanctum', 'role:customer'])->group(
     Route::put('profile', [ProfileController::class, 'update']);
     Route::put('profile/company', [ProfileController::class, 'updateCompany']);
     Route::put('profile/password', [ProfileController::class, 'updatePassword']);
+    // Ganti kata sandi wajib setelah admin menyetelnya (ASUMSI A-108); juga dikecualikan di Middleware\Authenticate.
+    Route::put('password/required-change', [ProfileController::class, 'completeRequiredPasswordChange'])->middleware('throttle:auth');
 
     Route::get('addresses', [AddressController::class, 'index']);
     Route::post('addresses', [AddressController::class, 'store']);
@@ -65,5 +67,8 @@ Route::prefix('admin')
             Route::put('customers/{customer}/status', [AdminCustomerController::class, 'updateStatus']);
             // Pasar customer local|export (kontrak 11.9, ASUMSI A-86); 409 bila masih ada order berjalan.
             Route::put('customers/{customer}/market', [AdminCustomerController::class, 'updateMarket']);
+            // Atur ulang kata sandi customer oleh admin (ASUMSI A-108), dibatasi limiter admin-customer-password.
+            Route::post('customers/{customer}/password-reset-link', [AdminCustomerController::class, 'sendPasswordResetLink'])->middleware('throttle:admin-customer-password');
+            Route::put('customers/{customer}/password', [AdminCustomerController::class, 'setPassword'])->middleware('throttle:admin-customer-password');
         });
     });

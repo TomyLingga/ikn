@@ -5,7 +5,7 @@ import { emailError, isEmail, isPhone, phoneError, validationText } from '@/lib/
 import PhoneInput from '@/components/PhoneInput';
 import Image from 'next/image';
 import Icon from '@/components/Icon';
-import { ChatComposer, ChatThread, useChatEditing, useChatMessages } from '@/components/chat';
+import { ChatComposer, ChatThread, chatSendOptions, useChatEditing, useChatMessages } from '@/components/chat';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, ApiError } from '@/lib/api';
@@ -61,10 +61,12 @@ export default function ChatWidget({ open, onClose, onOpen, badgeUnread = 0, onG
 
   const [guestToken, setGuestToken] = useState('');
   const [stage, setStage] = useState<Stage>('thread');
-  const { messages, hasMore, loadingOlder, editWindow, reset: resetMessages, token: threadToken, upsert, applyPage, pollQuery, loadOlder: loadOlderPage } = useChatMessages();
+  const { messages, hasMore, loadingOlder, editWindow, attachmentMaxKb, reset: resetMessages, token: threadToken, upsert, applyPage, pollQuery, loadOlder: loadOlderPage } = useChatMessages();
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState('');
+  // Lampiran berkas pesan berikutnya (ASUMSI A-104); `attachment` di bawah adalah rujukan produk/pesanan.
+  const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [attachment, setAttachment] = useState<ChatAttachment | null>(null);
@@ -243,14 +245,16 @@ export default function ChatWidget({ open, onClose, onOpen, badgeUnread = 0, onG
 
   async function send() {
     const body = draft.trim();
-    if (!body || sending) return;
+    if ((!body && !file) || sending) return;
     setSending(true);
     setError('');
     try {
-      const context = customer && attachment ? (attachment.type === 'product' ? { type: 'product', slug: attachment.slug } : { type: 'order', number: attachment.number }) : undefined;
-      const res = await api<{ message: ChatMessage }>(endpoint('send'), { method: 'POST', body: guestBody({ body, context }) });
+      const context: Record<string, string> | undefined =
+        customer && attachment ? (attachment.type === 'product' ? { type: 'product', slug: attachment.slug } : { type: 'order', number: attachment.number }) : undefined;
+      const res = await api<{ message: ChatMessage }>(endpoint('send'), chatSendOptions({ body, token: customer ? undefined : guestToken, context }, file));
       upsert([res.message]);
       setDraft('');
+      setFile(null);
       setAttachment(null);
     } catch (err) {
       if (!customer && err instanceof ApiError && err.status === 404) dropGuestToken();
@@ -436,6 +440,9 @@ export default function ChatWidget({ open, onClose, onOpen, badgeUnread = 0, onG
                 lang={lang}
                 editing={editing}
                 onCancelEdit={cancelEdit}
+                file={file}
+                onFileChange={setFile}
+                maxFileKb={attachmentMaxKb || undefined}
               />
             </>
           )}

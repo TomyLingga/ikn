@@ -25,6 +25,7 @@ use App\Mail\Commerce\PaymentAccepted;
 use App\Mail\Commerce\PaymentReceived;
 use App\Mail\Commerce\PaymentRejected;
 use App\Mail\Commerce\ProformaUpdated;
+use App\Mail\Commerce\SignedInvoiceUploaded;
 use App\Models\Order;
 use App\Models\OrderAttachment;
 use App\Models\OrderFreightQuote;
@@ -190,6 +191,13 @@ class OrderNotifier
     public function attachmentAdded(Order $order, OrderAttachment $attachment): void
     {
         $this->inApp->order($order, 'order.attachment', ['label' => (string) ($attachment->label ?: ($attachment->media->original_name ?? 'dokumen'))]);
+    }
+
+    /** Scan invoice bertanda tangan diunggah atau diganti admin (ASUMSI A-103): email + notifikasi dalam aplikasi. */
+    public function signedInvoiceUploaded(Order $order, bool $replaced = false): void
+    {
+        $this->toCustomer($order, new SignedInvoiceUploaded($order, $replaced));
+        $this->inApp->order($order, 'order.signed_invoice', ['invoice' => (string) ($order->invoice_number ?: $order->number)]);
     }
 
     /** Proforma invoice diterbitkan atau direvisi admin (ASUMSI A-88): email ringan + notifikasi dalam aplikasi dengan label revisi. */

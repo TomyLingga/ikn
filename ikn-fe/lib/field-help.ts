@@ -52,6 +52,8 @@ const COMMERCE: Record<string, HelpText> = {
   'Alasan pembatalan': h('Wajib. Alasan tampil di detail order customer dan dikirim lewat email. Order yang sudah dibayar mengembalikan stok otomatis; pengembalian dana dilakukan di luar sistem.', 'Required. Shown on the customer order and emailed. Paid orders return stock automatically; refunds are handled outside the system.'),
   'Kurir / ekspedisi': h('Nama jasa pengiriman yang dipakai, mis. JNE Trucking, Indah Cargo, armada sendiri. Tampil di lacak pesanan customer.', 'The carrier used, e.g. JNE Trucking, own fleet. Shown in customer tracking.'),
   'Nomor resi': h('Nomor resi/surat jalan dari kurir agar customer bisa melacak kiriman. Wajib saat menandai dikirim.', 'The carrier tracking/waybill number so the customer can track it. Required when marking as shipped.'),
+  'Batas ukuran lampiran live chat (KB)': h('Ukuran maksimal satu lampiran chat (gambar JPG/PNG/WEBP atau PDF) dalam KB, mis. 5120 = 5 MB. Berlaku untuk customer, tamu, dan admin; berkas yang lebih besar ditolak sebelum dikirim. Rentang 100 sampai 20480.', 'Maximum size of one chat attachment (JPG/PNG/WEBP image or PDF) in KB, e.g. 5120 = 5 MB. Applies to customers, guests and admins; larger files are rejected before upload. Range 100 to 20480.'),
+  'Berkas invoice bertanda tangan': h('Hasil scan invoice yang sudah ditandatangani dan dicap (PDF atau gambar JPG/PNG/WEBP, maks. 10 MB). Satu berkas per pesanan: unggahan baru menggantikan yang lama. Customer mendapat email dan notifikasi, lalu mengunduhnya di "Invoice bertanda tangan" pada detail pesanan.', 'Scan of the signed and stamped invoice (PDF or JPG/PNG/WEBP image, max 10 MB). One file per order: a new upload replaces the old one. The customer gets an email and a notification and downloads it under "Signed invoice" on the order page.'),
   'Lampiran untuk customer (opsional)': h('Dokumen yang perlu diterima customer, mis. faktur pajak, surat jalan, sertifikat analisis (dokumen PDF atau gambar, maks. 10 MB per berkas). Tampil di "Dokumen dari penjual" pada detail pesanan.', 'Documents the customer should receive, e.g. tax invoice, waybill, certificate of analysis (PDF documents or images, max 10 MB each). Shown under "Documents from the seller".'),
   'Perpanjang selama': h('Tambah batas waktu bayar dari batas sekarang, dalam jam. Pengingat bayar dikirim ulang untuk batas baru.', 'Extend the payment deadline from the current one, in hours. The reminder is sent again for the new deadline.'),
   'Batas bayar baru': h('Atau tentukan tanggal dan jam batas bayar baru secara langsung (harus di masa depan).', 'Or set the new payment deadline directly (must be in the future).'),
@@ -71,6 +73,7 @@ const COMMERCE: Record<string, HelpText> = {
 // Katalog: produk, kategori, stok
 // ---------------------------------------------------------------------------------------------
 const CATALOG: Record<string, HelpText> = {
+  'Prefix nomor invoice': h('Wajib. Awal nomor invoice untuk pesanan kategori ini, mis. RES untuk Resiprene atau PMS/X/INV/RA untuk barang karet. Nomor lengkap: {prefix}/{urut}/{bulan Romawi}/{tahun}, mis. RES/1/XI/2026; urutan dimulai dari 1 tiap bulan per kategori. Maksimal 40 karakter. Invoice yang sudah terbit tidak berubah.', 'Required. Start of the invoice number for orders in this category, e.g. RES for Resiprene or PMS/X/INV/RA for rubber articles. Full number: {prefix}/{sequence}/{Roman month}/{year}, e.g. RES/1/XI/2026; the sequence starts at 1 every month per category. Up to 40 characters. Issued invoices keep their numbers.'),
   'Kode produk': h('Kode unik produk (SKU), mis. RSP-35. Tampil di katalog, keranjang, invoice, dan laporan.', 'Unique product code (SKU), e.g. RSP-35. Shown in the catalog, cart, invoice and reports.'),
   'Nama produk': h('Nama produk yang tampil di katalog dan invoice. EN kosong = memakai teks ID.', 'Product name shown in the catalog and invoice. Empty EN = uses the ID text.'),
   'Jenis / material': h('Jenis atau bahan produk, mis. "Cyclised Natural Rubber". Tampil di atas nama produk.', 'Product type or material, e.g. "Cyclised Natural Rubber". Shown above the product name.'),
@@ -155,6 +158,10 @@ const STORE_SETTINGS: Record<string, HelpText> = {
   'Tarif PPN ekspor': h('Persentase pajak untuk cara serah terima berprofil pajak ekspor (FOB, CIF). Ekspor barang umumnya 0.', 'Tax percentage for export-profile delivery terms (FOB, CIF). Goods exports are usually 0.'),
   'Batas bayar ekspor': h('Jam yang diberikan customer ekspor untuk transfer USD sebelum order kedaluwarsa (bawaan 120 jam). Terpisah dari batas bayar order rupiah.', 'Hours an export customer has for the USD transfer before the order expires (default 120). Separate from the rupiah payment deadline.'),
   'Masa berlaku penawaran (hari)': h('Order CIF: masa berlaku bawaan penawaran ongkir admin bila tanggal "Berlaku sampai" dikosongkan (1 sampai 90 hari, bawaan 7). Lewat masa berlaku, customer tidak bisa menyetujui sampai admin memperpanjang atau menawar ulang.', 'CIF orders: default validity of an admin freight quote when "Valid until" is left empty (1 to 90 days, default 7). After it lapses the customer cannot accept until the admin extends or re-quotes.'),
+  'Izinkan satu pesanan dari dua pabrik': h('Aktif (bawaan) = satu pesanan boleh berisi produk dari Tanjung Morawa dan Sei Bamban sekaligus; ongkir Franco dihitung per pabrik dan Loco punya titik ambil per pabrik. Nonaktif = keranjang dikelompokkan per kategori dan pabrik asal, dan setiap kelompok di-checkout terpisah. Penawaran harga juga harus satu pabrik.', 'On (default) = one order can hold products from both factories; Franco shipping is calculated per factory and Loco has a pickup point per factory. Off = the cart is grouped by category and factory, and each group is checked out separately. Price offers must also come from one factory.'),
+  'Voucher boleh dipakai di pesanan dari penawaran harga': h('Aktif (bawaan) = customer bisa memakai voucher saat checkout penawaran harga. Nonaktif = kolom voucher disembunyikan di checkout penawaran dan server menolak voucher untuk pesanan itu. Checkout keranjang biasa tidak terpengaruh.', 'On (default) = customers can use a voucher when checking out a price offer. Off = the voucher field is hidden in offer checkout and the server rejects vouchers on those orders. Normal cart checkout is not affected.'),
+  'Masa berlaku penawaran harga (hari)': h('Penawaran harga dari permintaan penawaran (RFQ): masa berlaku bawaan bila admin tidak mengisi "Berlaku sampai", juga untuk harga balasan yang diterima (1 sampai 90 hari, bawaan 14).', 'Price offers from quote requests (RFQ): default validity when the admin leaves "Valid until" empty, also for accepted counter-offers (1 to 90 days, default 14).'),
+  'Batas masa berlaku penawaran harga (hari)': h('Tanggal "Berlaku sampai" penawaran harga tidak boleh lebih jauh dari sekian hari dari hari ini (1 sampai 365 hari, bawaan 60).', 'The "Valid until" date of a price offer cannot be further than this many days from today (1 to 365 days, default 60).'),
   'Batas tunggu penawaran (hari)': h('Order CIF yang menunggu ongkir lebih lama dari ini tanpa penawaran yang masih berlaku dibatalkan otomatis oleh sistem; stok dilepas dan customer diberi tahu (1 sampai 365 hari, bawaan 30).', 'CIF orders waiting longer than this without a valid quote are cancelled automatically; stock is released and the customer notified (1 to 365 days, default 30).'),
   // Termin pembayaran (ASUMSI A-97): pengaturan pengingat di Pengaturan Checkout.
   'Pengingat termin sebelum jatuh tempo': h('Berapa hari sebelum jatuh tempo customer diingatkan untuk membayar termin lanjutan (mis. pelunasan 70%). Dikirim sekali per termin lewat email dan notifikasi. 0 = tidak dikirim. Bawaan 3 hari.', 'How many days before the due date the customer is reminded to pay a later installment (e.g. the 70% balance). Sent once per installment by email and notification. 0 = not sent. Default 3 days.'),
@@ -172,7 +179,6 @@ const STORE_SETTINGS: Record<string, HelpText> = {
   'Driver': h('Penyedia pemroses pembayaran: Manual = diverifikasi admin; Xendit = otomatis lewat gateway (kunci rahasia dipasang tim TI di server).', 'Payment processor: Manual = admin-verified; Xendit = automatic via gateway (secret keys installed on the server by IT).'),
   'Channel code': h('Kode kanal dari penyedia gateway, mis. ID_OVO untuk e-wallet. Lihat dokumentasi gateway.', 'Gateway channel code, e.g. ID_OVO for e-wallets. See the gateway docs.'),
   'Bank code': h('Kode bank virtual account dari penyedia gateway, mis. BCA, BNI, MANDIRI.', 'Virtual account bank code from the gateway, e.g. BCA, BNI.'),
-  'Awalan nomor invoice': h('Bagian depan nomor invoice. Nomor lengkap: {awalan}/{urut per bulan}/{bulan Romawi}/{tahun}, mis. PMS/X/INV/RA/77/IV/2026. Invoice yang sudah terbit tidak berubah.', 'Invoice number prefix. Full number: {prefix}/{monthly seq}/{Roman month}/{year}. Issued invoices are not renumbered.'),
   'Nama penanda tangan': h('Nama pejabat yang tercetak di kolom tanda tangan invoice.', 'Name printed in the invoice signature block.'),
   'Jabatan penanda tangan': h('Jabatan pejabat penanda tangan, tercetak di bawah nama, mis. SEVP Operation.', 'Signatory title printed under the name.'),
   'Tembusan (cc)': h('Pihak tembusan yang tercetak di invoice, dipisah koma, mis. "ATU, File".', 'Copy recipients printed on the invoice, comma-separated.'),
@@ -314,11 +320,14 @@ const CMS: Record<string, HelpText> = {
   'Jabatan dan dasar pengangkatan': h('Jabatan saat ini dan dasar hukumnya, mis. nomor keputusan RUPS beserta tanggalnya.', 'Current position and its legal basis, e.g. the shareholders resolution number and date.'),
   'Judul kutipan': h('Judul singkat kutipan orang ini (tampil tebal di jendela detail). Opsional.', 'Short title for this person’s quote (bold in the detail window). Optional.'),
   'Isi kutipan': h('Kutipan singkat dari orang ini. Opsional; tulis hanya kutipan yang memang pernah disampaikan.', 'A short quote from this person. Optional; only use a quote they actually gave.'),
-  'Tata letak logo': h('Kisi = logo dalam kotak diam. Kartu berjalan = kartu logo dan nama yang bergeser mendatar terus-menerus.', 'Grid = static logo tiles. Scrolling cards = logo and name cards that move horizontally.'),
+  'Tampilkan logo pelanggan': h('Nyala (bawaan) = logo dari menu Logo Pelanggan. Mati = hanya nama pelanggan sebagai daftar teks, tanpa memuat gambar logo.', 'On (default) = logos from the Customer Logos menu. Off = customer names only, as a text list, without loading logo images.'),
+  'Label tombol (opsional)': h('Teks tombol di bawah daftar pelanggan, mis. "Lihat semua pelanggan". Kosong = tombol tidak tampil.', 'Button text below the customer list, e.g. "See all customers". Empty = no button.'),
+  'Tata letak logo': h('Kisi = logo dalam kotak diam. Kartu berjalan = kartu logo dan nama yang bergeser mendatar terus-menerus. Hanya berlaku bila logo ditampilkan.', 'Grid = static logo tiles. Scrolling cards = logo and name cards that move horizontally. Applies only when logos are shown.'),
   'Foto produk': h('Foto besar produk di panel. Paling bagus foto berlatar putih atau transparan (PNG) agar menyatu dengan latar panel.', 'Large product photo in the panel. White or transparent (PNG) backgrounds blend best with the panel.'),
   'Uraian (pisahkan paragraf dengan baris kosong)': h('Uraian produk. Pisahkan paragraf dengan satu baris kosong.', 'Product description. Separate paragraphs with a blank line.'),
   'Data teknis': h('Pasangan parameter dan nilai yang tampil sebagai tabel di samping uraian. Kosongkan bila produk tidak punya data teknis.', 'Parameter/value pairs shown as a table beside the description. Leave empty if there is no technical data.'),
   'Label titik asal': h('Nama titik asal rute di peta, mis. "Belawan, Indonesia".', 'Name of the route origin on the map, e.g. "Belawan, Indonesia".'),
+  'Tampilkan nama pelanggan di situs publik': h('Mati (bawaan) = situs hanya menampilkan negara dan kawasan: satu titik per negara, tanpa nama, logo, atau kartu berjalan. Nama pelanggan tetap tersimpan di sini. Nyalakan hanya bila pelanggan setuju namanya tampil.', 'Off (default) = the site shows countries and regions only: one dot per country, no names, logos or scrolling cards. Customer names stay saved here. Switch on only if customers agree to be named.'),
   'Kawasan': h('Kawasan negara ini; menentukan warna titik dan kelompok daftar pelanggan.', 'Region of this country; sets the dot colour and the customer list group.'),
   'Pelanggan': h('Daftar pelanggan di negara ini. Tiap pelanggan boleh diberi logo dan titik lokasi sendiri.', 'Customers in this country, each with an optional logo and location.'),
   'Nama pelanggan': h('Nama perusahaan pelanggan, mis. Resine Italiane.', 'Customer company name.'),
@@ -469,6 +478,10 @@ export const ROUTE_HELP: Record<string, Record<string, HelpText>> = {
   },
   '/admin/customers': {
     'Catatan (opsional)': h('Catatan internal yang tersimpan di riwayat akun customer.', 'Internal note stored in the account history.'),
+    // Atur ulang kata sandi customer oleh admin (ASUMSI A-108).
+    'Kata sandi baru': h('Kata sandi yang dipakai customer untuk masuk. Minimal 8 karakter dengan huruf besar, huruf kecil, dan angka. Tombol "Buat kata sandi acak" mengisi kata sandi yang memenuhi syarat. Setelah disimpan, customer keluar dari semua perangkat dan menerima email pemberitahuan tanpa kata sandi.', 'The password the customer uses to log in. At least 8 characters with an uppercase letter, a lowercase letter and a digit. "Generate password" fills in one that meets the rules. After saving, the customer is signed out on all devices and gets a notification email without the password.'),
+    'Ulangi kata sandi baru': h('Ketik ulang kata sandi baru untuk memastikan tidak ada salah ketik.', 'Type the new password again to rule out typos.'),
+    'Wajibkan customer mengganti kata sandi saat masuk berikutnya': h('Dicentang (bawaan): customer tetap bisa masuk dengan kata sandi ini, tetapi langsung diminta membuat kata sandi sendiri yang berbeda sebelum bisa memakai akun. Hilangkan centang bila customer boleh terus memakai kata sandi dari admin.', 'Checked (default): the customer can log in with this password but must immediately set a different password of their own before using the account. Uncheck it if the customer may keep the password the admin set.'),
     'Pasar': h('Lokal = harga rupiah, serah terima lokal, bayar IDR. Ekspor = harga USD basis FOB Belawan, term FOB, syarat pembayaran, transfer ke rekening USD. Bawaan mengikuti negara pendaftaran; bisa diubah lagi selama customer tidak punya order berjalan.', 'Local = rupiah prices, local delivery terms, IDR payment. Export = USD prices (FOB Belawan), FOB terms, payment terms, transfer to a USD account. Defaults from the registered country; can be changed while the customer has no open orders.'),
   },
   '/admin/payment-terms': {
@@ -520,6 +533,34 @@ export const ROUTE_HELP: Record<string, Record<string, HelpText>> = {
     'Deskripsi': h('Satu kalimat penjelasan di bawah nama pada pilihan serah terima, mis. "Barang diambil sendiri di pabrik, tanpa ongkir." Opsional.', 'One-sentence note under the name in the delivery term choice, e.g. "Collected at the factory, no shipping charge." Optional.'),
     'Urutan': h('Urutan pilihan cara serah terima di checkout; angka lebih kecil tampil lebih dulu dan menjadi pilihan awal.', 'Order of delivery terms at checkout; lower numbers appear first and become the preselected choice.'),
   },
+  // Permintaan penawaran dan sampel (ASUMSI A-100, A-101).
+  '/admin/quote-requests': {
+    'Status baru': h('Status berikutnya untuk permintaan ini. Hanya status yang boleh dari status sekarang yang tampil. Pemohon menerima email setiap status berubah.', 'The next status for this request. Only statuses allowed from the current one are listed. The requester gets an email on every change.'),
+    'Catatan untuk pemohon (opsional)': h('Ikut tercatat di riwayat dan dikirim ke email pemohon, mis. perkiraan waktu penawaran dikirim.', 'Recorded in the history and sent to the requester by email, e.g. when the quote will be sent.'),
+    // Kartu "Penawaran harga" (ASUMSI A-106).
+    'Mata uang penawaran': h('IDR untuk pemohon pasar lokal, USD untuk pemohon ekspor. Bila RFQ sudah terhubung ke akun customer (atau ada akun dengan email PIC), mata uang mengikuti pasar akun itu dan tidak bisa diubah.', 'IDR for local requesters, USD for export requesters. When the RFQ is linked to a customer account (or an account with the PIC email exists), the currency follows that account market and cannot be changed.'),
+    'Produk': h('Produk yang ditawarkan. Semua baris dalam satu penawaran harus satu kategori produk, karena satu pesanan hanya untuk satu kategori. Produk harga "Penawaran" boleh dipilih.', 'Product offered. All lines in one offer must be in one product category, because one order covers one category. Products priced "On request" are allowed.'),
+    'Jumlah': h('Jumlah bulat dalam satuan produk. Customer tidak bisa mengubahnya saat membalas atau checkout. Minimum pesanan produk tidak berlaku untuk penawaran.', 'Whole quantity in the product unit. The customer cannot change it when countering or checking out. The product minimum order does not apply to offers.'),
+    'Harga satuan': h('Harga per satuan dalam mata uang penawaran (USD dua desimal). Terisi harga katalog bila ada; ubah sesuai kesepakatan. Harga ini dikunci saat checkout dan dihitung dengan pajak, ongkir, dan biaya seperti pesanan biasa.', 'Price per unit in the offer currency (USD with two decimals). Prefilled with the catalog price when there is one; change it to the agreed price. It is locked at checkout and taxed, shipped and charged like a normal order.'),
+    'Catatan baris': h('Keterangan untuk baris ini yang dilihat pemohon, mis. ukuran, kemasan, atau waktu produksi. Opsional.', 'Note for this line shown to the requester, e.g. size, packing or lead time. Optional.'),
+    'Berlaku sampai': h('Sampai akhir hari ini pemohon bisa menjawab dan, setelah setuju, checkout dengan harga ini. Kosong = hari ini ditambah pengaturan "Masa berlaku penawaran harga"; paling lama sesuai pengaturan batasnya.', 'Until the end of this day the requester can answer and, once accepted, check out at these prices. Empty = today plus the "Price offer validity" setting; at most the configured limit.'),
+    'Catatan untuk pemohon': h('Tampil di kartu penawaran dan email pemohon, mis. syarat pengiriman atau waktu produksi. Opsional.', 'Shown on the offer card and in the requester email, e.g. delivery conditions or lead time. Optional.'),
+    'Berlaku untuk checkout sampai': h('Batas checkout setelah harga balasan pemohon diterima. Kosong = hari ini ditambah pengaturan "Masa berlaku penawaran harga".', 'Checkout deadline after you accept the requester counter-offer. Empty = today plus the "Price offer validity" setting.'),
+    'Perpanjang sampai': h('Tanggal berlaku baru untuk penawaran berjalan atau yang sudah kedaluwarsa. Penawaran yang sudah disetujui kembali bisa di-checkout; pemohon diberi tahu.', 'New validity date for the running or expired offer. An accepted offer becomes available for checkout again; the requester is notified.'),
+  },
+  '/admin/sample-requests': {
+    'Status baru': h('Status berikutnya untuk permintaan sampel. Disetujui butuh penanggung ongkir, ditolak butuh alasan, dikirim butuh kurir dan nomor resi.', 'The next status for the sample request. Approved needs the shipping payer, rejected needs a reason, shipped needs the courier and tracking number.'),
+    'Penanggung ongkir': h('Siapa yang membayar ongkos kirim sampel. Bila pemohon, pembayaran dilakukan di luar aplikasi; aplikasi hanya mencatat pilihan ini.', 'Who pays for shipping the samples. If the requester pays, payment happens outside the app; the app only records this choice.'),
+    'Kurir': h('Nama jasa pengiriman sampel, mis. JNE atau DHL Express. Dikirim ke pemohon bersama nomor resi.', 'The courier carrying the samples, e.g. JNE or DHL Express. Sent to the requester with the tracking number.'),
+    'Nomor resi': h('Nomor resi dari kurir agar pemohon bisa melacak kiriman sampel.', 'The courier tracking number so the requester can follow the shipment.'),
+    'Tanggal kirim sampel': h('Tanggal sampel diserahkan ke kurir. Bawaan hari ini.', 'The date the samples were handed to the courier. Defaults to today.'),
+    'Alasan penolakan': h('Wajib saat menolak. Dikirim ke email pemohon dan tampil di halaman lacak, jadi tulis dengan sopan dan jelas.', 'Required when rejecting. Sent to the requester and shown on the tracking page, so keep it clear and polite.'),
+    'Catatan untuk pemohon (opsional)': h('Ikut tercatat di riwayat dan dikirim ke email pemohon, mis. perkiraan tanggal kirim.', 'Recorded in the history and sent to the requester by email, e.g. the expected ship date.'),
+  },
+  '/admin/contact-messages': {
+    'Status tindak lanjut': h('Baru = belum ditangani, Diproses = sedang ditangani, Selesai = sudah dijawab. Hanya untuk tim admin; pengirim tidak diberi tahu.', 'New = not handled yet, In progress = being handled, Done = answered. For the admin team only; the sender is not notified.'),
+    'Catatan tindak lanjut (internal)': h('Catatan internal, mis. siapa yang menghubungi pengirim dan lewat apa. Tidak dikirim ke pengirim.', 'Internal note, e.g. who contacted the sender and how. Not sent to the sender.'),
+  },
 };
 
 /** Label versi Inggris → kunci Indonesia (agar penjelasan tetap ditemukan saat admin memakai bahasa EN). */
@@ -531,7 +572,7 @@ const EN_PAIRS: [string, string][] = [
   ['Note (optional)', 'Catatan (opsional)'], ['Position', 'Jabatan'], ['Address', 'Alamat'], ['Location name', 'Nama lokasi'], ['Part of the video to play', 'Bagian video yang diputar'], ['Start (seconds)', 'Mulai (detik)'], ['End (seconds)', 'Akhir (detik)'], ['Result in frames', 'Hasil di frame'], ['Photo/video URL', 'URL foto/video'], ['Media type', 'Jenis media'], ['Display name (optional)', 'Nama tampilan (opsional)'], ['Dominant colour (background)', 'Warna dominan (latar)'], ['Second colour (text & bands)', 'Warna kedua (teks & pita)'], ['Second colour (text)', 'Warna kedua (teks)'], ['Photo section background', 'Latar section berfoto'], ['Deepest background', 'Latar terdalam'], ['Accent colour', 'Warna aksen'], ['Map tile eyebrow', 'Label kecil ubin peta'], ['Facility locations in the map tile', 'Lokasi fasilitas di ubin peta'], ['Facility name', 'Nama fasilitas'], ['Facility note', 'Keterangan fasilitas'], ['Facility point', 'Titik fasilitas'],
   ['Summary', 'Ringkasan'], ['Unit', 'Satuan'], ['Rejection reason', 'Alasan penolakan'], ['Type', 'Jenis'],
   ['Add a shipping note', 'Tambah catatan perjalanan'], ['Cancellation reason', 'Alasan pembatalan'], ['Courier', 'Kurir / ekspedisi'],
-  ['Tracking number', 'Nomor resi'], ['Attachments for the customer (optional)', 'Lampiran untuk customer (opsional)'],
+  ['Tracking number', 'Nomor resi'], ['Signed invoice file', 'Berkas invoice bertanda tangan'], ['Live chat attachment size limit (KB)', 'Batas ukuran lampiran live chat (KB)'], ['Attachments for the customer (optional)', 'Lampiran untuk customer (opsional)'],
   ['Extend by', 'Perpanjang selama'], ['New deadline', 'Batas bayar baru'], ['Product code', 'Kode produk'], ['Product name', 'Nama produk'],
   ['Kind / material', 'Jenis / material'], ['Search aliases', 'Kata kunci pencarian (alias)'], ['Pricing mode', 'Mode harga'],
   ['Price (Rp, before promo)', 'Harga (Rp, sebelum promo)'], ['Promo price (Rp)', 'Harga promo (Rp)'], ['Promo starts', 'Promo mulai'],
@@ -539,7 +580,7 @@ const EN_PAIRS: [string, string][] = [
   ['Package height (cm)', 'Tinggi kemasan (cm)'], ['Weight per unit (gram)', 'Berat per satuan (gram)'], ['Stock status', 'Status stok'],
   ['Highlights (one per line)', 'Keunggulan (satu baris per poin)'], ['Applications (one per line)', 'Aplikasi / penggunaan (satu baris per item)'],
   ['Product photos & videos (order = swipe order on the product page)', 'Foto & video produk (urutan = urutan geser di halaman produk)'],
-  ['Movement type', 'Jenis mutasi'], ['Quantity', 'Jumlah'], ['Category name', 'Nama kategori'], ['Category image', 'Gambar kategori'],
+  ['Movement type', 'Jenis mutasi'], ['Quantity', 'Jumlah'], ['Category name', 'Nama kategori'], ['Category image', 'Gambar kategori'], ['Invoice number prefix', 'Prefix nomor invoice'],
   ['Road factor', 'Faktor jalan'], ['Coverage', 'Cakupan wilayah'], ['Priority', 'Prioritas'], ['Zone name', 'Nama zona'],
   ['Service name', 'Nama layanan'], ['Rate type', 'Jenis tarif'], ['Base amount (Rp)', 'Tarif dasar (Rp)'], ['Flat rate (Rp)', 'Tarif tetap (Rp)'],
   ['Minimum charge (Rp)', 'Ongkir minimum (Rp)'], ['Per km of distance (Rp)', 'Per km jarak (Rp)'], ['Per kg of weight (Rp)', 'Per kg berat (Rp)'],
@@ -551,7 +592,7 @@ const EN_PAIRS: [string, string][] = [
   ['Bank name', 'Nama bank'], ['Account number', 'Nomor rekening'], ['Account holder', 'Atas nama'], ['Display name', 'Nama tampil'],
   ['Payment instructions', 'Instruksi pembayaran'], ['QRIS code image', 'Gambar kode QRIS'],
   ['Gateway configuration (non-secret)', 'Konfigurasi gateway (non-rahasia)'], ['Gateway fee (%)', 'Biaya gateway (%)'],
-  ['Fixed gateway fee (Rp)', 'Biaya gateway tetap (Rp)'], ['Invoice number prefix', 'Awalan nomor invoice'], ['Signatory name', 'Nama penanda tangan'],
+  ['Fixed gateway fee (Rp)', 'Biaya gateway tetap (Rp)'], ['Signatory name', 'Nama penanda tangan'],
   ['Signatory title', 'Jabatan penanda tangan'], ['Copies (cc)', 'Tembusan (cc)'], ['Page title', 'Judul halaman'], ['SEO title', 'SEO: judul'],
   ['SEO description', 'SEO: deskripsi'], ['Section key', 'Kunci section (key)'], ['Publish date', 'Tanggal terbit'], ['Author', 'Penulis'],
   ['Excerpt', 'Ringkasan (excerpt)'], ['Body', 'Uraian'], ['YouTube URL or video ID', 'URL atau ID video YouTube'],
@@ -587,7 +628,7 @@ const EN_PAIRS: [string, string][] = [
   ['Products', 'Produk'], ['Vision tag', 'Tag visi'], ['Vision', 'Visi'], ['Mission tag', 'Tag misi'], ['Value name', 'Nama nilai'],
   ['Lead text', 'Teks pengantar'], ['Levels expanded on load', 'Jumlah tingkat terbuka saat dimuat'], ['Unique key', 'Kunci unik'],
   ['Parent key (empty = top)', 'Kunci induk (kosong = puncak)'], ['Holder name (optional)', 'Nama pejabat (opsional)'],
-  ['Level (colour & legend)', 'Tingkat (warna & legenda)'], ['Map point', 'Titik peta'], ['Customers', 'Pelanggan'], ['Customer name', 'Nama pelanggan'], ['Customer logo (optional)', 'Logo pelanggan (opsional)'], ['Customer location (optional)', 'Titik lokasi pelanggan (opsional)'],
+  ['Level (colour & legend)', 'Tingkat (warna & legenda)'], ['Map point', 'Titik peta'], ['Customers', 'Pelanggan'], ['Customer name', 'Nama pelanggan'], ['Customer logo (optional)', 'Logo pelanggan (opsional)'], ['Customer location (optional)', 'Titik lokasi pelanggan (opsional)'], ['Show customer names on the public site', 'Tampilkan nama pelanggan di situs publik'], ['Show customer logos', 'Tampilkan logo pelanggan'], ['Button label (optional)', 'Label tombol (opsional)'],
   ['Contact block background photo (optional)', 'Foto latar blok kontak (opsional)'], ['Email address', 'Alamat email'], ['Handle', 'Akun'],
   ['Icon (optional)', 'Ikon (opsional)'], ['Success title', 'Judul sukses'], ['Success text', 'Teks sukses'], ['Key (anchor)', 'Kunci (anchor)'],
   ['Intro', 'Pengantar'], ['Empty text', 'Teks bila kosong'], ['Photos label', 'Label foto'], ['Videos label', 'Label video'],
@@ -614,10 +655,18 @@ const EN_PAIRS: [string, string][] = [
   ['Port of discharge', 'Pelabuhan bongkar'], ['Payment terms', 'Syarat pembayaran'], ['Notes', 'Catatan'], ['Valid until', 'Berlaku sampai'],
   ['Port name', 'Nama pelabuhan'], ['Search port', 'Cari pelabuhan'], ['Charge description', 'Keterangan biaya'], ['Line amount', 'Jumlah'],
   ['Quote validity (days)', 'Masa berlaku penawaran (hari)'], ['Quote waiting limit (days)', 'Batas tunggu penawaran (hari)'],
+  ['Price offer validity (days)', 'Masa berlaku penawaran harga (hari)'], ['Allow one order from two factories', 'Izinkan satu pesanan dari dua pabrik'], ['Allow vouchers on orders from a price offer', 'Voucher boleh dipakai di pesanan dari penawaran harga'], ['Longest price offer validity (days)', 'Batas masa berlaku penawaran harga (hari)'],
+  ['Offer currency', 'Mata uang penawaran'], ['Product', 'Produk'], ['Unit price', 'Harga satuan'], ['Line note', 'Catatan baris'],
+  ['Note to the requester', 'Catatan untuk pemohon'], ['Checkout valid until', 'Berlaku untuk checkout sampai'], ['Extend until', 'Perpanjang sampai'],
   ['Installment reminder before due date', 'Pengingat termin sebelum jatuh tempo'], ['Overdue installment reminder', 'Pengingat termin terlambat'],
   ['Payment schedule', 'Jadwal termin'], ['Installment name', 'Nama termin'], ['Percent', 'Persen'], ['Billed', 'Ditagih'], ['Due (days)', 'Jatuh tempo (hari)'], ['Installment due date', 'Jatuh tempo termin'],
   ['Factory code', 'Kode pabrik'], ['Factory order', 'Urutan pabrik'], ['Factory name', 'Nama pabrik'], ['Factory address', 'Alamat pabrik'],
   ['Factory map pin', 'Titik peta pabrik'], ['Pickup allowed (Loco)', 'Boleh diambil (Loco)'], ['Source factory', 'Pabrik asal'],
+  ['New status', 'Status baru'], ['Shipping paid by', 'Penanggung ongkir'], ['Sample ship date', 'Tanggal kirim sampel'],
+  ['Rejection reason', 'Alasan penolakan'], ['Note to the requester (optional)', 'Catatan untuk pemohon (opsional)'],
+  ['Follow-up status', 'Status tindak lanjut'], ['Follow-up note (internal)', 'Catatan tindak lanjut (internal)'],
+  ['New password', 'Kata sandi baru'], ['Repeat new password', 'Ulangi kata sandi baru'],
+  ['Require this customer to change their password at next sign-in', 'Wajibkan customer mengganti kata sandi saat masuk berikutnya'],
 ];
 for (const [en, id] of EN_PAIRS) EN_ALIAS[en.toLowerCase()] = id;
 

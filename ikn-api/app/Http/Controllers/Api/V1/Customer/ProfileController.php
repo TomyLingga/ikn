@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Http\Controllers\Api\V1\ApiController;
+use App\Http\Requests\Customer\RequiredPasswordChangeRequest;
 use App\Http\Requests\Customer\UpdateCompanyRequest;
 use App\Http\Requests\Customer\UpdatePasswordRequest;
 use App\Http\Requests\Customer\UpdateProfileRequest;
 use App\Http\Resources\CustomerProfileResource;
+use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\Account\CustomerPasswordService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -98,7 +101,7 @@ class ProfileController extends ApiController
         return $this->data(new CustomerProfileResource($user->fresh()), 200, ['message' => __('account.profile_updated')]);
     }
 
-    public function updatePassword(UpdatePasswordRequest $request)
+    public function updatePassword(UpdatePasswordRequest $request, CustomerPasswordService $passwords)
     {
         $user = $request->user();
 
@@ -106,9 +109,26 @@ class ProfileController extends ApiController
             throw ValidationException::withMessages(['currentPassword' => [__('account.current_password_wrong')]]);
         }
 
-        $user->forceFill(['password' => Hash::make($request->input('password'))])->save();
+        // Mengganti kata sandi sendiri juga memenuhi kewajiban ganti dari admin (ASUMSI A-108), memutar remember_token,
+        // dan mencabut sesi/token lain; sesi ini tetap masuk.
+        $passwords->changeOwnPassword($user, (string) $request->input('password'), $this->currentSessionId($request));
 
         return $this->data(['ok' => true], 200, ['message' => __('account.password_updated')]);
+    }
+
+    /** Ganti kata sandi wajib setelah admin menyetelnya (ASUMSI A-108); respons = user terbaru (mustChangePassword false). */
+    public function completeRequiredPasswordChange(RequiredPasswordChangeRequest $request, CustomerPasswordService $passwords)
+    {
+        $user = $request->user();
+        $passwords->completeRequiredChange($user, (string) $request->input('password'), $this->currentSessionId($request));
+
+        return $this->data(['user' => new UserResource($user->fresh())], 200, ['message' => __('account.password_updated')]);
+    }
+
+    // Sesi web request ini (SPA Sanctum); null untuk request ber-token tanpa sesi.
+    private function currentSessionId(Request $request): ?string
+    {
+        return $request->hasSession() ? $request->session()->getId() : null;
     }
 
     private function withProfile(User $user): User

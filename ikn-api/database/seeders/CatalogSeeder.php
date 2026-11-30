@@ -23,6 +23,12 @@ class CatalogSeeder extends Seeder
         'rubber-articles' => FactoryLocationSeeder::TANJUNG_MORAWA,
     ];
 
+    /** Prefix invoice kategori Resiprene (keputusan pemilik 2026-11-30); barang karet memakai prefix umum. */
+    public const RESIPRENE_INVOICE_PREFIX = 'RES';
+
+    /** Prefix invoice barang karet = prefix umum lama (contoh invoice klien PMS/X/INV/RA). */
+    public const RUBBER_ARTICLES_INVOICE_PREFIX = 'PMS/X/INV/RA';
+
     public function run(MediaService $media, StockLedger $ledger): void
     {
         $categories = $this->categories();
@@ -34,8 +40,8 @@ class CatalogSeeder extends Seeder
     private function categories(): array
     {
         $rows = [
-            ['slug' => 'resiprene', 'name' => ['id' => 'Resiprene', 'en' => 'Resiprene'], 'description' => ['id' => 'Resiprene 35, karet alam tersiklisasi (cyclised natural rubber) untuk coating pelindung, cat kapal, cat dan pernis, serta tinta cetak.', 'en' => 'Resiprene 35, cyclised natural rubber for protective coatings, marine paints, paints and varnishes, and printing inks.'], 'sort_order' => 0],
-            ['slug' => 'rubber-articles', 'name' => ['id' => 'Aneka Barang Karet', 'en' => 'Rubber Articles'], 'description' => ['id' => 'Sarung egrek, sepatu boots, packing, ring, dan komponen karet lain untuk perkebunan dan pabrik kelapa sawit.', 'en' => 'Sickle covers, boots, packing, rings and other rubber parts for plantations and palm oil mills.'], 'sort_order' => 1],
+            ['slug' => 'resiprene', 'name' => ['id' => 'Resiprene', 'en' => 'Resiprene'], 'description' => ['id' => 'Resiprene 35, karet alam tersiklisasi (cyclised natural rubber) untuk coating pelindung, cat kapal, cat dan pernis, serta tinta cetak.', 'en' => 'Resiprene 35, cyclised natural rubber for protective coatings, marine paints, paints and varnishes, and printing inks.'], 'sort_order' => 0, 'invoice_prefix' => self::RESIPRENE_INVOICE_PREFIX],
+            ['slug' => 'rubber-articles', 'name' => ['id' => 'Aneka Barang Karet', 'en' => 'Rubber Articles'], 'description' => ['id' => 'Sarung egrek, sepatu boots, packing, ring, dan komponen karet lain untuk perkebunan dan pabrik kelapa sawit.', 'en' => 'Sickle covers, boots, packing, rings and other rubber parts for plantations and palm oil mills.'], 'sort_order' => 1, 'invoice_prefix' => self::RUBBER_ARTICLES_INVOICE_PREFIX],
         ];
 
         $out = [];

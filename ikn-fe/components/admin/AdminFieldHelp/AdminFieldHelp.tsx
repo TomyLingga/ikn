@@ -10,13 +10,21 @@ import { findFieldHelp } from '@/lib/field-help';
 // Node bantuan hanya ditambahkan di akhir kontainer field (setelah input, petunjuk, dan pesan error), jadi tidak
 // mengganggu urutan elemen milik React. Field tanpa entri kamus tidak mendapat tombol.
 
-const SCOPES = '.admin-app .field-label, .admin-modal-backdrop .field-label';
+// Checkbox CMS (FieldInput boolean) tidak punya .field-label: labelnya `.cms-check` di dalam pembungkus `.cms-check-field`,
+// dan tombol "?" ditaruh di pembungkus itu (bukan di dalam <label>, agar tidak ikut nama aksesibel checkbox).
+const SCOPES = [
+  '.admin-app .field-label',
+  '.admin-modal-backdrop .field-label',
+  '.admin-app .cms-check-field > .cms-check',
+  '.admin-modal-backdrop .cms-check-field > .cms-check',
+].join(', ');
 const SKIP = '.admin-toolbar, .admin-filter, .admin-search, .admin-tabs, .admin-folder';
 const CONTROLS = 'input, select, textarea, button, [contenteditable="true"]';
 
 const helpNodes = new WeakMap<Element, HTMLDivElement>();
 
 function labelText(el: Element): string {
+  if (el.classList.contains('cms-check')) return el.querySelector(':scope > span')?.textContent ?? '';
   let text = '';
   el.childNodes.forEach((node) => {
     if (node.nodeType === Node.TEXT_NODE) text += node.textContent ?? '';

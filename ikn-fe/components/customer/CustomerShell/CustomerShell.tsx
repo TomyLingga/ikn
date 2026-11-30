@@ -29,6 +29,10 @@ function pageTitle(pathname: string, en: boolean): string {
   if (pathname === '/dashboard/checkout') return 'Checkout';
   if (pathname === '/dashboard/pesanan') return pick('Pesanan saya', 'My orders');
   if (pathname.startsWith('/dashboard/pesanan/')) return pick('Detail pesanan', 'Order details');
+  if (pathname === '/dashboard/permintaan') return pick('Permintaan saya', 'My requests');
+  if (pathname === '/dashboard/permintaan/penawaran') return pick('Minta penawaran', 'Request a quote');
+  if (pathname === '/dashboard/permintaan/sampel') return pick('Minta sampel', 'Request samples');
+  if (pathname.startsWith('/dashboard/permintaan/')) return pick('Detail permintaan', 'Request details');
   if (pathname === '/dashboard/profil') return pick('Profil customer', 'Customer profile');
   if (pathname === '/dashboard/perusahaan') return pick('Profil perusahaan', 'Company profile');
   if (pathname === '/dashboard/alamat') return pick('Alamat pengiriman', 'Shipping addresses');
@@ -190,6 +194,7 @@ export default function CustomerShell({ children }: { children: ReactNode }) {
                       <div className={styles.dropdownLinks}>
                         <Link href="/dashboard/profil" className={styles.dropdownItem}>{ui.navAccount.profile}</Link>
                         <Link href="/dashboard/pesanan" className={styles.dropdownItem}>{ui.navAccount.orders}</Link>
+                        <Link href="/dashboard/permintaan" className={styles.dropdownItem}>{ui.navAccount.requests}</Link>
                         <Link href="/kontak" className={styles.dropdownItem}>{lang === 'en' ? 'Help' : 'Bantuan'}</Link>
                       </div>
                     </div>

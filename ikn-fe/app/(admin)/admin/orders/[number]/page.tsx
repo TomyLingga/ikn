@@ -59,6 +59,8 @@ type Modal =
   | { type: 'freightExtend'; quote: FreightQuote }
   // Termin (ASUMSI A-97): tagih termin yang belum ditagih (`change` false) atau ubah jatuh tempo yang sudah ditagih.
   | { type: 'bill'; installment: OrderInstallment; change: boolean }
+  // Scan invoice bertanda tangan (ASUMSI A-103): unggah baru atau ganti yang lama.
+  | { type: 'signedInvoice' }
   | null;
 
 const EXTEND_OPTIONS = [6, 12, 24, 48, 72, 168];
@@ -115,6 +117,7 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
   const [shipFiles, setShipFiles] = useState<File[]>([]);
   const [attachFile, setAttachFile] = useState<File | null>(null);
   const [attachLabel, setAttachLabel] = useState('');
+  const [signedFile, setSignedFile] = useState<File | null>(null);
   const [dueMode, setDueMode] = useState<'hours' | 'date'>('hours');
   const [extendHours, setExtendHours] = useState('24');
   const [dueAt, setDueAt] = useState('');
@@ -489,6 +492,22 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     );
   }
 
+  // Scan invoice bertanda tangan: kind=signed_invoice menggantikan berkas lama (server menghapusnya), customer diberi tahu.
+  function submitSignedInvoice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!signedFile) return;
+    const fd = new FormData();
+    fd.append('file', signedFile);
+    fd.append('kind', 'signed_invoice');
+    void run(
+      async () => {
+        await apiUpload(`${orderPath}/attachments`, fd);
+        setSignedFile(null);
+      },
+      t('Invoice bertanda tangan diunggah. Customer sudah diberi tahu lewat email dan notifikasi.', 'Signed invoice uploaded. The customer was notified by email and in the portal.'),
+    );
+  }
+
   async function removeAttachment(attachment: OrderAttachment) {
     if (!(await confirmDialog(t(`Hapus lampiran "${attachment.label || attachment.file?.originalName}"?`, `Delete attachment "${attachment.label || attachment.file?.originalName}"?`)))) return;
     void run(() => api(`${orderPath}/attachments/${attachment.id}`, { method: 'DELETE' }), t('Lampiran dihapus.', 'Attachment deleted.'));
@@ -664,6 +683,14 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
                 Invoice <span className="mono">{order.invoiceNumber}</span>
               </span>
             )}
+            {order.rfqOffer?.rfqNumber && (
+              <span>
+                {t('Dari penawaran', 'From offer')}{' '}
+                <Link href={`/admin/quote-requests/${encodeURIComponent(order.rfqOffer.rfqNumber)}`} className="mono">
+                  {order.rfqOffer.rfqNumber}
+                </Link>
+              </span>
+            )}
             {order.paymentDueAt && !order.paidAt && (
               <span>
                 {t('Batas bayar', 'Payment due')} <strong>{formatDateTime(order.paymentDueAt, lang)}</strong>
@@ -685,6 +712,26 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
             <a href={`/print/invoice/${encodeURIComponent(order.number)}`} target="_blank" rel="noopener" className="btn btn-line btn-sm">
               <Icon name="arrowDown" size={15} /> {t('Cetak invoice', 'Print invoice')}
             </a>
+          )}
+          {order.signedInvoice?.file && (
+            <FileLink
+              file={{ url: order.signedInvoice.file.url, name: order.signedInvoice.file.originalName, mime: order.signedInvoice.file.mime }}
+              className="btn btn-line btn-sm"
+            >
+              <Icon name="check" size={15} /> {t('Invoice bertanda tangan', 'Signed invoice')}
+            </FileLink>
+          )}
+          {order.canAttach && order.invoiceNumber && (
+            <button
+              type="button"
+              className="btn btn-line btn-sm"
+              onClick={() => {
+                setSignedFile(null);
+                setModal({ type: 'signedInvoice' });
+              }}
+            >
+              <Icon name="upload" size={15} /> {order.signedInvoice ? t('Ganti scan TTD', 'Replace signed scan') : t('Unggah invoice TTD', 'Upload signed invoice')}
+            </button>
           )}
         </div>
       </div>
@@ -1514,6 +1561,33 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
             )}
           </AdminCard>
         </div>
+      )}
+
+      {modal?.type === 'signedInvoice' && (
+        <AdminModal title={order.signedInvoice ? t('Ganti invoice bertanda tangan', 'Replace signed invoice') : t('Unggah invoice bertanda tangan', 'Upload signed invoice')} onClose={() => setModal(null)} small>
+          <form className="admin-form" onSubmit={submitSignedInvoice}>
+            <p className="admin-field-hint">
+              {t(
+                `Scan invoice ${order.invoiceNumber} yang sudah ditandatangani (PDF atau gambar JPG/PNG/WEBP). Customer bisa mengunduhnya di halaman pesanan dan mendapat email serta notifikasi.`,
+                `Signed scan of invoice ${order.invoiceNumber} (PDF or JPG/PNG/WEBP image). The customer can download it from the order page and gets an email and a notification.`,
+              )}
+              {order.signedInvoice && ` ${t('Berkas lama dihapus dan diganti berkas ini.', 'The previous file is deleted and replaced by this one.')}`}
+            </p>
+            <label>
+              <span className="field-label">{t('Berkas invoice bertanda tangan', 'Signed invoice file')} *</span>
+              <input type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setSignedFile(e.target.files?.[0] || null)} />
+            </label>
+            {actionError && <p className="admin-form-error">{actionError}</p>}
+            <div className="admin-modal-actions">
+              <button type="button" className="btn btn-line btn-sm" onClick={() => setModal(null)}>
+                {t('Batal', 'Cancel')}
+              </button>
+              <button type="submit" className="btn btn-solid btn-sm" disabled={busy || !signedFile}>
+                {busy ? t('Mengunggah...', 'Uploading...') : order.signedInvoice ? t('Ganti berkas', 'Replace file') : t('Unggah', 'Upload')}
+              </button>
+            </div>
+          </form>
+        </AdminModal>
       )}
 
       {modal?.type === 'cancel' && (

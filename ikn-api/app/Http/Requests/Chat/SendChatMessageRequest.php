@@ -6,8 +6,10 @@ use App\Models\ChatMessage;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-// POST /customer/chat/messages dan POST /admin/chats/{id}/messages: { body, context? }.
+// POST /customer/chat/messages dan POST /admin/chats/{id}/messages: { body, context?, file? } (JSON atau multipart).
 // context hanya dipakai customer: { type: product, slug } atau { type: order, number }.
+// file (ASUMSI A-104): satu lampiran gambar/PDF; body boleh kosong bila ada file. Jenis dan ukuran diperiksa
+// ChatService::storeAttachment (415/413, batas dari setting chat.attachment_max_kb).
 class SendChatMessageRequest extends FormRequest
 {
     public function authorize(): bool
@@ -25,7 +27,8 @@ class SendChatMessageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'body' => ['required', 'string', 'max:'.ChatMessage::BODY_MAX],
+            'body' => ['required_without:file', 'nullable', 'string', 'max:'.ChatMessage::BODY_MAX],
+            'file' => ['nullable', 'file'],
             'context' => ['nullable', 'array'],
             'context.type' => ['required_with:context', 'string', Rule::in(ChatMessage::CONTEXT_TYPES)],
             'context.slug' => ['nullable', 'string', 'max:160', 'required_if:context.type,'.ChatMessage::CONTEXT_PRODUCT],

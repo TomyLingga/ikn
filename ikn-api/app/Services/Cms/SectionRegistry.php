@@ -167,6 +167,11 @@ class SectionRegistry
 
                 return preg_match('/^#[0-9a-fA-F]{6}$/', $value) ? strtolower($value) : $value;
             case 'boolean':
+                // Nilai belum ada (isi lama sebelum field ditambahkan) = bawaan field, mis. show_logos = true.
+                if ($value === null && array_key_exists('default', $field)) {
+                    return (bool) $field['default'];
+                }
+
                 return filter_var($value, FILTER_VALIDATE_BOOLEAN);
             case 'media':
                 // Tanpa bingkai = id saja (bentuk lama); dengan bingkai = {id, frame} (A-93).
