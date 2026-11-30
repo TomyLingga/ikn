@@ -19,7 +19,7 @@ class OfferResponseAdmin extends RequestMailable
     public function __construct(QuoteRequest $request, RfqOffer $offer, string $event, User $admin)
     {
         parent::__construct($request, 'id');
-        $this->offer = $offer;
+        $this->offer = $offer->withoutRelations(); // see RequestMailable: no relation cycles in the queued payload
         $this->event = $event;
         $this->admin = $admin;
     }

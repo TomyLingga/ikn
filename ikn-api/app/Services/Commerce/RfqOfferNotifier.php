@@ -97,7 +97,8 @@ class RfqOfferNotifier
             );
         }
 
-        $this->send(['email' => $rfq->pic_email, 'name' => $rfq->pic_name], new OfferUpdate($rfq, $offer, $event));
+        // A list of recipients: a bare ['email' => .., 'name' => ..] is read as two addresses (the name becomes an address).
+        $this->send([['email' => $rfq->pic_email, 'name' => $rfq->pic_name]], new OfferUpdate($rfq, $offer, $event));
     }
 
     /** @param  mixed  $recipients */

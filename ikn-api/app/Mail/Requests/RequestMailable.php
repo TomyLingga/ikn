@@ -24,7 +24,9 @@ abstract class RequestMailable extends Mailable implements ShouldQueue
     /** @param  QuoteRequest|SampleRequest  $request */
     public function __construct($request, ?string $locale = null)
     {
-        $this->request = $request;
+        // Queued (ShouldQueue + SerializesModels): keep models without loaded relations. An offer's quoteRequest pointing
+        // back to a request with its offers loaded is a cycle; serializing it recursed until PHP crashed (2026-11-30).
+        $this->request = $request->withoutRelations();
         $this->locale = $locale ?? $request->preferredLocale();
     }
 

@@ -49,7 +49,8 @@ class RequestNotifier
             $this->send($admin, new RequestSubmittedAdmin($request, $admin));
         }
 
-        $this->send(['email' => $request->pic_email, 'name' => $request->pic_name], new RequestReceived($request));
+        // A list of recipients: a bare ['email' => .., 'name' => ..] is read as two addresses (the name becomes an address).
+        $this->send([['email' => $request->pic_email, 'name' => $request->pic_name]], new RequestReceived($request));
     }
 
     /** @param  QuoteRequest|SampleRequest  $request */
@@ -71,7 +72,7 @@ class RequestNotifier
             );
         }
 
-        $this->send(['email' => $request->pic_email, 'name' => $request->pic_name], new RequestStatusChanged($request, $history));
+        $this->send([['email' => $request->pic_email, 'name' => $request->pic_name]], new RequestStatusChanged($request, $history));
     }
 
     public function contactReceived(ContactMessage $message): void
