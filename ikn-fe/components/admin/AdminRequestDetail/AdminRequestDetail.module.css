@@ -17,3 +17,11 @@
   .grid { grid-template-columns: minmax(0, 1fr); }
   .side { position: static; }
 }
+
+/* Attachment picker: the native file input is kept (keyboard, screen readers, click target) but drawn as an admin button. */
+.filePick { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.fileInput { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.fileButton { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.fileInput:focus-visible + .fileButton { box-shadow: var(--adm-ring, 0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent)); }
+.fileInput:disabled + .fileButton { opacity: 0.55; cursor: not-allowed; }
+.fileHint { color: var(--ink-soft); font-size: 0.8rem; }

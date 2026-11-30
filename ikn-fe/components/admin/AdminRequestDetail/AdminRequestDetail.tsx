@@ -259,18 +259,29 @@ export default function AdminRequestDetail({ kind, number }: { kind: RequestKind
                   <textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} required={status === 'rejected'} />
                   {errors.note && <small className="form-error">{errors.note}</small>}
                 </label>
-                <label>
+                <label className={styles.filePick}>
                   <span className="field-label">{t('Lampiran (opsional)', 'Attachments (optional)')}</span>
+                  {/* native input stays for keyboard/screen readers but is visually replaced: its "Choose Files / No file
+                      chosen" text is browser-language English and never reflects the list below */}
                   <input
                     type="file"
                     multiple
                     accept={FILE_ACCEPT}
                     disabled={files.length >= MAX_FILES}
+                    className={styles.fileInput}
                     onChange={(e) => {
                       addFiles(e.target.files);
                       e.target.value = '';
                     }}
                   />
+                  <span className={`btn btn-line btn-sm ${styles.fileButton}`} aria-hidden="true">
+                    <Icon name="paperclip" size={14} /> {t('Pilih berkas', 'Choose files')}
+                  </span>
+                  <small className={styles.fileHint}>
+                    {files.length >= MAX_FILES
+                      ? t(`Maksimal ${MAX_FILES} berkas sudah dipilih.`, `${MAX_FILES} files selected (maximum).`)
+                      : t(`PDF, JPG, PNG, atau WebP. Maksimal ${MAX_FILES} berkas.`, `PDF, JPG, PNG or WebP. Up to ${MAX_FILES} files.`)}
+                  </small>
                   {errors.attachments && <small className="form-error">{errors.attachments}</small>}
                   {Object.entries(errors)
                     .filter(([key, msg]) => key.startsWith('attachments.') && msg)

@@ -121,6 +121,8 @@ function formatLimit(kb: number): string {
 }
 
 export function formatMb(bytes: number): string {
+  // below 0.1 MB "0 MB" says nothing: show KB instead
+  if (bytes < MB / 10) return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString('id-ID')} KB`;
   return `${(bytes / MB).toLocaleString('id-ID', { maximumFractionDigits: bytes < 10 * MB ? 1 : 0 })} MB`;
 }
 

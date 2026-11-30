@@ -14,8 +14,9 @@
 .full { grid-column: 1 / -1; }
 .hint { color: var(--ink-soft); font-size: 0.84rem; margin: 10px 0 0; }
 .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-.timeline li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 12px; position: relative; }
-.timeline li + li::before { content: ''; position: absolute; left: 6px; top: -14px; height: 14px; border-left: 2px solid var(--line); }
+/* direct children only: the attachment list inside an entry is also a <ul><li> and must not get the dot column */
+.timeline > li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 12px; position: relative; }
+.timeline > li + li::before { content: ''; position: absolute; left: 6px; top: -14px; height: 14px; border-left: 2px solid var(--line); }
 .dot { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--tm-accent, var(--primary)); }
 .when { display: block; color: var(--ink-soft); font-size: 0.8rem; margin-top: 2px; }
 .meta { margin: 6px 0 0; font-size: 0.86rem; }
@@ -28,7 +29,8 @@
 .remark { margin: 0 0 10px; white-space: pre-line; }
 /* Lampiran perubahan status (mis. Delivery Order, ASUMSI A-112). */
 .files { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
-.attachment, .mapLink { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.attachment, .mapLink { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.attachment svg, .mapLink svg { flex-shrink: 0; }
 
 @media (max-width: 720px) {
   .grid, .dl { grid-template-columns: minmax(0, 1fr); }
