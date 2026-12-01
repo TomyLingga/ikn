@@ -4,6 +4,18 @@
 return [
     'insufficient_stock' => 'Insufficient stock.',
     'category_in_use' => 'Category is still used by products.',
+    // Invoice/proforma number patterns per category (ASUMSI A-113).
+    'number_template' => [
+        'required' => 'The :attribute is required.',
+        'too_long' => 'The :attribute is too long: the resulting number may be at most 64 characters.',
+        'unknown_token' => 'The :attribute may only use the tokens {urut}, {romawi}, {bulan} and {tahun}.',
+        'invalid_characters' => 'The :attribute may only contain letters, digits, spaces and . / _ -.',
+        'sequence_count' => 'The :attribute must contain exactly one {urut}.',
+        'sequence_separator' => 'The :attribute must not put {urut} directly next to a digit, {bulan} or {tahun}.',
+        'year_required' => 'The :attribute must contain {tahun}.',
+        'proforma_month' => 'The :attribute must contain {romawi} or {bulan} because the export invoice pattern resets every month.',
+    ],
+    'invoice_image_type' => 'The :attribute must be an image.',
     'product_media_invalid' => 'Product media must be a photo or video from the media library.',
     'product_thumbnail_invalid' => 'The thumbnail must be one of the photos in the product media list.',
     'stock_qty_positive' => 'Quantity must be greater than 0.',
@@ -54,6 +66,16 @@ return [
     ],
 
     'attributes' => [
+        'invoiceNumberLocal' => 'local invoice number pattern',
+        'invoiceNumberExport' => 'export invoice number pattern',
+        'proformaNumberExport' => 'export proforma number pattern',
+        'invoiceStyle' => 'local invoice format',
+        'invoiceSignerName' => 'signatory name',
+        'invoiceSignerTitle' => 'signatory title',
+        'invoiceHeaderMediaId' => 'invoice header',
+        'invoiceFooterMediaId' => 'invoice footer',
+        'invoiceShowFooter' => 'show invoice footer',
+        'hsCode' => 'HS code',
         'slug' => 'slug',
         'code' => 'code',
         'categoryId' => 'category',

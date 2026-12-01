@@ -657,12 +657,20 @@ components:
         sortOrder: { type: integer }
         isActive: { type: boolean }
         productCount: { type: integer, description: 'publik: produk published; admin: termasuk soft-deleted' }
-        invoicePrefix: { type: string, nullable: true, description: 'hanya respons /admin/*: prefix nomor invoice kategori (ASUMSI A-102); wajib diisi sejak 2026-11-30 (migrasi mengisi kategori lama), null hanya untuk baris lama yang belum dimigrasi' }
+        invoiceNumberLocal: { type: string, nullable: true, example: 'PMS/X/INV/RA/{urut}/{romawi}/{tahun}', description: 'hanya respons /admin/*: pola nomor invoice order rupiah (ASUMSI A-113, menggantikan invoicePrefix A-102)' }
+        invoiceNumberExport: { type: string, nullable: true, example: 'IKN.PPN/INV/PRPNE/{urut}/{tahun}', description: 'hanya /admin/*: pola nomor commercial invoice order USD' }
+        proformaNumberExport: { type: string, nullable: true, example: 'IKN.PPN/PINV/PRPNE/{urut}/{tahun}', description: 'hanya /admin/*: pola nomor proforma; nomor urutnya dipesan di bingkai invoice ekspor sehingga sama dengan invoice order itu' }
+        invoiceStyle: { type: string, enum: [sp, contract], description: 'hanya /admin/*: format invoice lokal (sp = Surat Pesanan barang karet, contract = kontrak Resiprene)' }
+        invoiceSignerName: { type: string, nullable: true, description: 'hanya /admin/*: penanda tangan invoice/proforma kategori; null = pengaturan checkout' }
+        invoiceSignerTitle: { type: string, nullable: true }
+        invoiceHeaderImage: { allOf: [{ $ref: '#/components/schemas/MediaSummary' }], nullable: true, description: 'hanya /admin/*: kop gambar kategori; null = kop Pengaturan Situs (A-83)' }
+        invoiceFooterImage: { allOf: [{ $ref: '#/components/schemas/MediaSummary' }], nullable: true, description: 'hanya /admin/*: kaki gambar kategori; null = kaki Pengaturan Situs' }
+        invoiceShowFooter: { type: boolean, description: 'hanya /admin/*: false = invoice tanpa kaki halaman (Resiprene)' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     CategoryInput:
       type: object
-      required: [name, invoicePrefix]
+      required: [name, invoiceNumberLocal, invoiceNumberExport, proformaNumberExport]
       properties:
         slug: { type: string, maxLength: 120, description: dibuat dari name.id bila kosong }
         name: { $ref: '#/components/schemas/I18n' }
@@ -670,7 +678,16 @@ components:
         imageMediaId: { type: integer, nullable: true }
         sortOrder: { type: integer }
         isActive: { type: boolean }
-        invoicePrefix: { type: string, minLength: 1, maxLength: 40, pattern: '^[A-Za-z0-9/._ -]*$', example: RES, description: 'ASUMSI A-102: wajib di POST dan PUT (kosong, tidak dikirim, atau tanpa huruf/angka seperti " / " = 422). Awal nomor invoice order kategori ini ({prefix}/{urut per prefix per bulan}/{Romawi}/{tahun}); spasi dan / di ujung dibuang. Satu-satunya tempat prefix diatur (pengaturan checkout tidak lagi punya prefix umum)' }
+        invoiceNumberLocal: { type: string, maxLength: 100, example: 'IKN.PPN/{romawi}/INV/PRPNE/L/{urut}/{tahun}', description: 'Pola nomor (ASUMSI A-113). Token {urut} (nomor urut minimal 3 digit), {romawi} (bulan Romawi), {bulan} (bulan 2 digit), {tahun} (4 digit); tepat satu {urut}, wajib {tahun}, teks lain [A-Za-z0-9/._ -]; nomor hasil (urut 6 digit) maks. 64 karakter. Pola dengan token bulan direset tiap bulan, tanpa bulan tiap tahun' }
+        invoiceNumberExport: { type: string, maxLength: 100, example: 'IKN.PPN/INV/PRPNE/{urut}/{tahun}', description: 'pola nomor commercial invoice order USD; aturan sama dengan invoiceNumberLocal' }
+        proformaNumberExport: { type: string, maxLength: 100, example: 'IKN.PPN/PINV/PRPNE/{urut}/{tahun}', description: 'pola nomor proforma; harus berbeda dari invoiceNumberExport dan memuat token bulan bila invoiceNumberExport memuatnya (422 proformaNumberExport)' }
+        invoiceStyle: { type: string, enum: [sp, contract], nullable: true, description: 'tidak dikirim = tetap; kosong = sp' }
+        invoiceSignerName: { type: string, nullable: true, maxLength: 120 }
+        invoiceSignerTitle: { type: string, nullable: true, maxLength: 120 }
+        invoiceHeaderMediaId: { type: integer, nullable: true, description: 'media gambar (bukan gambar = 422); dilindungi dari hapus media' }
+        invoiceFooterMediaId: { type: integer, nullable: true }
+        invoiceShowFooter: { type: boolean, nullable: true }
+        invoicePrefix: { type: string, deprecated: true, description: 'dihapus sejak 2026-12-01 (ASUMSI A-113): diabaikan bila dikirim' }
     I18nList:
       type: object
       description: Daftar string per bahasa; input boleh string[] (dianggap id) — en kosong diisi dari id
@@ -697,6 +714,7 @@ components:
         id: { type: integer }
         slug: { type: string }
         code: { type: string }
+        hsCode: { type: string, nullable: true, example: '39139090', description: 'HS code (ASUMSI A-113), dicetak di dokumen ekspor' }
         name: { $ref: '#/components/schemas/I18n' }
         category: { type: object, nullable: true, properties: { slug: { type: string }, name: { $ref: '#/components/schemas/I18n' } } }
         kind: { type: string, nullable: true }
@@ -770,6 +788,7 @@ components:
       properties:
         slug: { type: string, maxLength: 160, description: dibuat dari name.id bila kosong }
         code: { type: string, maxLength: 64 }
+        hsCode: { type: string, nullable: true, maxLength: 20, pattern: '^[0-9][0-9. ]*$', example: '39139090', description: 'HS code untuk dokumen ekspor (ASUMSI A-113); tidak dikirim = tetap, kosong = dihapus' }
         categoryId: { type: integer }
         factoryLocationId: { type: integer, nullable: true, description: 'id dari /admin/factory-locations (ASUMSI A-90); null = pabrik bawaan; tidak dikirim saat PUT = tetap' }
         name: { $ref: '#/components/schemas/I18n' }

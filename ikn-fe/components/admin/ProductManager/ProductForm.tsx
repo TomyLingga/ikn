@@ -25,6 +25,8 @@ import NumberInput from '@/components/NumberInput';
 
 interface ProductFormState {
   code: string;
+  /** HS code untuk dokumen ekspor (A-113); '' = kosong. */
+  hsCode: string;
   slug: string;
   categoryId: string;
   name: I18n;
@@ -65,6 +67,7 @@ const isVideo = (value: MediaValue): boolean => (mediaSummary(value)?.mime || ''
 
 const emptyForm = (categoryId: string): ProductFormState => ({
   code: '',
+  hsCode: '',
   slug: '',
   categoryId,
   name: emptyI18n(),
@@ -98,6 +101,7 @@ const emptyForm = (categoryId: string): ProductFormState => ({
 function formFromProduct(product: AdminProduct): ProductFormState {
   return {
     code: product.code,
+    hsCode: product.hsCode ?? '',
     slug: product.slug,
     categoryId: String(product.categoryId ?? product.category?.id ?? ''),
     name: { ...product.name },
@@ -138,6 +142,7 @@ function toPayload(form: ProductFormState, editing: AdminProduct | null): Produc
 
   return {
     code: form.code.trim().toUpperCase(),
+    hsCode: form.hsCode.trim() || null,
     slug: form.slug.trim() || null,
     categoryId: Number(form.categoryId),
     name: { id: form.name.id.trim(), en: form.name.en.trim() },
@@ -318,7 +323,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }: P
 
         <I18nInput label={t('Nama produk', 'Product name')} value={form.name} onChange={(v) => update('name', v)} required errorId={firstError(errors, 'name.id', 'name')} errorEn={firstError(errors, 'name.en')} />
 
-        <div className="admin-form-row">
+        <div className="admin-form-row admin-form-row-3">
           <label>
             <span className="field-label">{t('Jenis / material', 'Kind / material')}</span>
             <input value={form.kind} onChange={(e) => update('kind', e.target.value)} placeholder={t('Contoh: Cyclised Rubber', 'e.g. Cyclised Rubber')} />
@@ -327,6 +332,11 @@ export default function ProductForm({ product, categories, onClose, onSaved }: P
             <span className="field-label">Slug URL</span>
             <input value={form.slug} onChange={(e) => update('slug', e.target.value)} placeholder={t('otomatis dari nama', 'auto from name')} />
             {firstError(errors, 'slug') && <small className="cms-field-error">{firstError(errors, 'slug')}</small>}
+          </label>
+          <label>
+            <span className="field-label">HS code</span>
+            <input value={form.hsCode} onChange={(e) => update('hsCode', e.target.value)} maxLength={20} inputMode="numeric" placeholder="39139090" className="mono" aria-invalid={!!firstError(errors, 'hsCode')} />
+            {firstError(errors, 'hsCode') && <small className="cms-field-error">{firstError(errors, 'hsCode')}</small>}
           </label>
         </div>
 

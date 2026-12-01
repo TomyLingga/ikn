@@ -353,6 +353,8 @@ export interface AdminProduct extends Omit<Product, 'images' | 'category'> {
 
 /** Body POST/PUT /admin/products (ProductRequest). */
 export interface ProductPayload {
+  /** HS code untuk dokumen ekspor (A-113); null = kosong. Tidak dikirim = tetap. */
+  hsCode?: string | null;
   code: string;
   slug?: string | null;
   categoryId: number;

@@ -29,6 +29,46 @@ class CatalogSeeder extends Seeder
     /** Prefix invoice barang karet = prefix umum lama (contoh invoice klien PMS/X/INV/RA). */
     public const RUBBER_ARTICLES_INVOICE_PREFIX = 'PMS/X/INV/RA';
 
+    /**
+     * Dokumen invoice per kategori (ASUMSI A-113, keputusan pemilik 2026-12-01): pola nomor, format invoice lokal, dan
+     * penanda tangan dari contoh invoice klien (doc/Invoice). Resiprene: alamat ada di kop, tanpa kaki halaman.
+     */
+    public const INVOICE_DOCUMENTS = [
+        'rubber-articles' => [
+            'invoice_number_local' => 'PMS/X/INV/RA/{urut}/{romawi}/{tahun}',
+            'invoice_number_export' => 'PMS/X/INV/RA/E/{urut}/{romawi}/{tahun}',
+            'proforma_number_export' => 'PMS/X/PINV/RA/E/{urut}/{romawi}/{tahun}',
+            'invoice_style' => 'sp',
+            'invoice_signer_name' => 'Amalia Nasution',
+            'invoice_signer_title' => 'SEVP Operation',
+            'invoice_show_footer' => true,
+        ],
+        'resiprene' => [
+            'invoice_number_local' => 'IKN.PPN/{romawi}/INV/PRPNE/L/{urut}/{tahun}',
+            'invoice_number_export' => 'IKN.PPN/INV/PRPNE/{urut}/{tahun}',
+            'proforma_number_export' => 'IKN.PPN/PINV/PRPNE/{urut}/{tahun}',
+            'invoice_style' => 'contract',
+            'invoice_signer_name' => 'V.T. Moses Situmorang',
+            'invoice_signer_title' => 'Plt. Direktur',
+            'invoice_show_footer' => false,
+        ],
+    ];
+
+    /** Prefix lama (A-102) yang berarti kategori belum diubah admin, jadi boleh memakai INVOICE_DOCUMENTS. */
+    public const LEGACY_INVOICE_PREFIXES = [
+        'rubber-articles' => self::RUBBER_ARTICLES_INVOICE_PREFIX,
+        'resiprene' => self::RESIPRENE_INVOICE_PREFIX,
+    ];
+
+    /** Kop/kaki gambar per kategori (aset MediaSeeder): barang karet = kop & kaki surat umum, Resiprene = kop beralamat. */
+    public const INVOICE_IMAGES = [
+        'rubber-articles' => ['invoice_header_media_id' => 'invoice-header.png', 'invoice_footer_media_id' => 'invoice-footer.png'],
+        'resiprene' => ['invoice_header_media_id' => 'invoice-header-resiprene.png'],
+    ];
+
+    /** HS code dari invoice ekspor klien (H.S. 39139090), hanya untuk produk yang ada di dokumen itu. */
+    public const HS_CODES = ['resiprene-35' => '39139090'];
+
     public function run(MediaService $media, StockLedger $ledger): void
     {
         $categories = $this->categories();
@@ -40,13 +80,17 @@ class CatalogSeeder extends Seeder
     private function categories(): array
     {
         $rows = [
-            ['slug' => 'resiprene', 'name' => ['id' => 'Resiprene', 'en' => 'Resiprene'], 'description' => ['id' => 'Resiprene 35, karet alam tersiklisasi (cyclised natural rubber) untuk coating pelindung, cat kapal, cat dan pernis, serta tinta cetak.', 'en' => 'Resiprene 35, cyclised natural rubber for protective coatings, marine paints, paints and varnishes, and printing inks.'], 'sort_order' => 0, 'invoice_prefix' => self::RESIPRENE_INVOICE_PREFIX],
-            ['slug' => 'rubber-articles', 'name' => ['id' => 'Aneka Barang Karet', 'en' => 'Rubber Articles'], 'description' => ['id' => 'Sarung egrek, sepatu boots, packing, ring, dan komponen karet lain untuk perkebunan dan pabrik kelapa sawit.', 'en' => 'Sickle covers, boots, packing, rings and other rubber parts for plantations and palm oil mills.'], 'sort_order' => 1, 'invoice_prefix' => self::RUBBER_ARTICLES_INVOICE_PREFIX],
+            ['slug' => 'resiprene', 'name' => ['id' => 'Resiprene', 'en' => 'Resiprene'], 'description' => ['id' => 'Resiprene 35, karet alam tersiklisasi (cyclised natural rubber) untuk coating pelindung, cat kapal, cat dan pernis, serta tinta cetak.', 'en' => 'Resiprene 35, cyclised natural rubber for protective coatings, marine paints, paints and varnishes, and printing inks.'], 'sort_order' => 0],
+            ['slug' => 'rubber-articles', 'name' => ['id' => 'Aneka Barang Karet', 'en' => 'Rubber Articles'], 'description' => ['id' => 'Sarung egrek, sepatu boots, packing, ring, dan komponen karet lain untuk perkebunan dan pabrik kelapa sawit.', 'en' => 'Sickle covers, boots, packing, rings and other rubber parts for plantations and palm oil mills.'], 'sort_order' => 1],
         ];
 
         $out = [];
         foreach ($rows as $row) {
-            $out[$row['slug']] = Category::firstOrCreate(['slug' => $row['slug']], $row + ['is_active' => true]);
+            $documents = self::INVOICE_DOCUMENTS[$row['slug']] ?? [];
+            foreach (self::INVOICE_IMAGES[$row['slug']] ?? [] as $column => $file) {
+                $documents[$column] = MediaSeeder::id($file);
+            }
+            $out[$row['slug']] = Category::firstOrCreate(['slug' => $row['slug']], $row + $documents + ['is_active' => true]);
         }
 
         return $out;
@@ -71,6 +115,9 @@ class CatalogSeeder extends Seeder
                 // Harga USD demo (ASUMSI A-86) diisi juga untuk basis data yang sudah ada sebelum Phase E3; nilai yang
                 // sudah diisi admin tidak ditimpa.
                 $product->forceFill(['price_usd' => $row['price_usd']])->save();
+            }
+            if (isset(self::HS_CODES[$product->slug]) && ! $product->hs_code) {
+                $product->forceFill(['hs_code' => self::HS_CODES[$product->slug]])->save();
             }
 
             if ($product->images()->count() === 0) {

@@ -375,8 +375,11 @@ class RfqOfferTest extends TestCase
         $response = $this->actingAs($this->buyer)->withHeaders(['Idempotency-Key' => 'offer-1'])
             ->postJson('/api/v1/customer/orders', $this->offerCheckout($offer, [
                 'items' => [['productSlug' => $this->rubber->slug, 'qty' => 1, 'unitPrice' => 1]],
+                // Nomor PO/kontrak pembeli juga diterima di checkout penawaran (ASUMSI A-113).
+                'poNumber' => ' PO-RFQ-7 ', 'poDate' => '2026-11-28',
             ]))->assertCreated();
         $response->assertJsonPath('data.status', 'pending_payment')
+            ->assertJsonPath('data.poNumber', 'PO-RFQ-7')->assertJsonPath('data.poDate', '2026-11-28')
             ->assertJsonPath('data.items.0.qty', 100)
             ->assertJsonPath('data.items.0.unitPrice', 150000)
             ->assertJsonPath('data.items.1.qty', 5)

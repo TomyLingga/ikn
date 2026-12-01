@@ -1112,6 +1112,7 @@
 .cust-app .co-voucher input,
 .cust-app .co-textarea,
 .cust-app .addr-geo-search input,
+.cust-app .co-po input,
 .cust-app .cat-sort,
 .cust-app .copy-btn {
   border-radius: var(--cu-r);
@@ -1122,6 +1123,7 @@
 .cust-app .co-fields select.addr-select:focus,
 .cust-app .co-voucher input:focus,
 .cust-app .co-textarea:focus,
+.cust-app .co-po input:focus,
 .cust-app .addr-geo-search input:focus {
   outline: 0;
   border-color: var(--primary);

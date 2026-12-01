@@ -13,11 +13,15 @@ use Illuminate\Support\Facades\DB;
 /**
  * Satu pintu data proforma invoice (ASUMSI A-88). Simpan pertama = revisi 1 dengan issued_at sekarang dan nilai bawaan
  * dari order (pelabuhan muat dari term, pelabuhan bongkar dari pelabuhan tujuan bila ada, syarat bayar dari snapshot);
- * simpan berikutnya menaikkan revisi. Nomor "PI/{order}" tidak berubah. Customer diberi tahu setiap kali disimpan.
+ * simpan berikutnya menaikkan revisi. Customer diberi tahu setiap kali disimpan.
+ *
+ * Nomor (ASUMSI A-113): revisi 1 menerbitkan nomor dari pola proforma kategori dan memesan nomor urut di bingkai invoice
+ * ekspor lewat InvoiceNumberGenerator::reserveProforma; revisi berikutnya memakai nomor yang sama. Proforma lama tetap
+ * "PI/{order}".
  */
 class ProformaService
 {
-    public function __construct(private OrderNotifier $notifier)
+    public function __construct(private OrderNotifier $notifier, private InvoiceNumberGenerator $numbers)
     {
     }
 
@@ -33,6 +37,9 @@ class ProformaService
         }
 
         $proforma = DB::transaction(function () use ($order, $data, $actor) {
+            // Kunci baris order: dua simpan bersamaan menjadi revisi (bukan insert ganda), dan pembayaran yang menerbitkan
+            // invoice (OrderStateMachine juga mengunci order) tidak berpacu dengan pemesanan nomor proforma.
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
             $existing = OrderProforma::where('order_id', $order->id)->lockForUpdate()->first();
             $attributes = [
                 'vessel_name' => $data['vesselName'] ?? null,
@@ -53,10 +60,17 @@ class ProformaService
                 return $existing;
             }
 
+            $issuedAt = now();
+            $reserved = $this->numbers->reserveProforma($locked, $issuedAt);
+
             return OrderProforma::create(array_merge($attributes, $this->defaults($order, $attributes), [
                 'order_id' => $order->id,
                 'revision' => 1,
-                'issued_at' => now(),
+                'issued_at' => $issuedAt,
+                'doc_number' => $reserved['number'],
+                'sequence_frame' => $reserved['frame'],
+                'sequence' => $reserved['sequence'],
+                'period_date' => $reserved['period']->copy()->setTimezone(config('app.timezone'))->toDateString(),
             ]));
         });
 

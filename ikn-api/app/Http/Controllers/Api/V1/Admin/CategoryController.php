@@ -15,7 +15,7 @@ class CategoryController extends ApiController
 {
     public function index(Request $request)
     {
-        $categories = Category::with('image')
+        $categories = Category::with(['image', 'invoiceHeader', 'invoiceFooter'])
             ->withCount(['products' => fn ($q) => $q->withTrashed()])
             ->when($request->query('q'), function ($q, $s) {
                 $like = '%'.$s.'%';
@@ -32,14 +32,14 @@ class CategoryController extends ApiController
     {
         $category = Category::create($this->attributes($request->validated(), null));
 
-        return $this->created(new CategoryResource($category->load('image')->loadCount('products')));
+        return $this->created(new CategoryResource($category->load(['image', 'invoiceHeader', 'invoiceFooter'])->loadCount('products')));
     }
 
     public function update(CategoryRequest $request, Category $category)
     {
         $category->update($this->attributes($request->validated(), $category));
 
-        return $this->data(new CategoryResource($category->fresh('image')->loadCount('products')));
+        return $this->data(new CategoryResource($category->fresh(['image', 'invoiceHeader', 'invoiceFooter'])->loadCount('products')));
     }
 
     public function destroy(Category $category)
@@ -64,9 +64,23 @@ class CategoryController extends ApiController
         if (array_key_exists('sortOrder', $data)) {
             $attributes['sort_order'] = (int) ($data['sortOrder'] ?? 0);
         }
-        if (array_key_exists('invoicePrefix', $data)) {
-            $prefix = trim((string) ($data['invoicePrefix'] ?? ''), '/ ');
-            $attributes['invoice_prefix'] = $prefix === '' ? null : $prefix;
+        // Dokumen invoice per kategori (ASUMSI A-113): pola nomor wajib; field lain hanya diubah bila dikirim.
+        foreach (CategoryRequest::TEMPLATE_FIELDS as $field => $column) {
+            if (array_key_exists($field, $data)) {
+                $attributes[$column] = $data[$field];
+            }
+        }
+        foreach (['invoiceSignerName' => 'invoice_signer_name', 'invoiceSignerTitle' => 'invoice_signer_title', 'invoiceHeaderMediaId' => 'invoice_header_media_id', 'invoiceFooterMediaId' => 'invoice_footer_media_id'] as $field => $column) {
+            if (array_key_exists($field, $data)) {
+                $value = $data[$field];
+                $attributes[$column] = $value === '' ? null : $value;
+            }
+        }
+        if (array_key_exists('invoiceStyle', $data)) {
+            $attributes['invoice_style'] = $data['invoiceStyle'] ?: Category::INVOICE_STYLE_SP;
+        }
+        if (array_key_exists('invoiceShowFooter', $data) && $data['invoiceShowFooter'] !== null) {
+            $attributes['invoice_show_footer'] = (bool) $data['invoiceShowFooter'];
         }
         if (array_key_exists('isActive', $data)) {
             $attributes['is_active'] = (bool) $data['isActive'];

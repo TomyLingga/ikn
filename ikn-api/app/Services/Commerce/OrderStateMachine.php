@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Stock\StockLedger;
 use App\Support\Money;
+use App\Support\PackingDetails;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -70,7 +71,7 @@ class OrderStateMachine
     }
 
     /**
-     * @param  array  $meta  courier, trackingNumber, vesselName, voyage, blNumber, blDate, reason, paymentId, quoteId, freightTotal, acceptedBy, note, actorType (user|system|webhook), source
+     * @param  array  $meta  courier, trackingNumber, vesselName, voyage, blNumber, blDate, packing (PackingDetails::normalize), reason, paymentId, quoteId, freightTotal, acceptedBy, note, actorType (user|system|webhook), source
      *
      * @throws ApiException 409 INVALID_TRANSITION meta {from,to} | 409 INSTALLMENTS_UNPAID (completed selagi termin belum lunas, ASUMSI A-97)
      * @throws ValidationException shipped tanpa kurir/resi (order darat) atau tanpa nama kapal/B/L (order FOB/CIF)
@@ -191,7 +192,11 @@ class OrderStateMachine
 
                 case Order::STATUS_SHIPPED:
                     // Data kapal hanya dicatat untuk order FOB/CIF; untuk Loco/darat diabaikan.
-                    unset($historyMeta['vesselName'], $historyMeta['voyage'], $historyMeta['blNumber'], $historyMeta['blDate']);
+                    unset($historyMeta['vesselName'], $historyMeta['voyage'], $historyMeta['blNumber'], $historyMeta['blDate'], $historyMeta['packing']);
+                    // Rincian palet & batch (ASUMSI A-113), opsional untuk semua cara serah terima; tidak masuk histori.
+                    if (isset($meta['packing']) && is_array($meta['packing'])) {
+                        $locked->shipment_details = PackingDetails::merge($locked->shipment_details, $meta['packing']);
+                    }
                     if ($locked->isPickup()) {
                         // Loco: barang siap diambil di pabrik; tidak ada kurir maupun resi.
                         $locked->courier = null;
@@ -213,7 +218,7 @@ class OrderStateMachine
                         }
                         $voyage = trim((string) ($meta['voyage'] ?? $details['voyage'] ?? ''));
                         $blDate = ! empty($meta['blDate']) ? Carbon::parse($meta['blDate'], config('app.timezone'))->startOfDay() : null;
-                        $locked->shipment_details = ['vessel' => $vessel, 'voyage' => $voyage !== '' ? $voyage : null, 'blNumber' => $bl, 'blDate' => $blDate?->toDateString()];
+                        $locked->shipment_details = array_merge($details, ['vessel' => $vessel, 'voyage' => $voyage !== '' ? $voyage : null, 'blNumber' => $bl, 'blDate' => $blDate?->toDateString()]);
                         $locked->courier = null;
                         $locked->tracking_number = $bl; // kolom daftar yang sudah ada menampilkan nomor B/L
                         $locked->shipped_at = $blDate ? $blDate->copy()->setTimeFrom($now) : $now;

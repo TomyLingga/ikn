@@ -4,6 +4,18 @@
 return [
     'insufficient_stock' => 'Stok tidak mencukupi.',
     'category_in_use' => 'Kategori masih dipakai oleh produk.',
+    // Pola nomor invoice/proforma per kategori (ASUMSI A-113).
+    'number_template' => [
+        'required' => ':attribute wajib diisi.',
+        'too_long' => ':attribute terlalu panjang: nomor yang dihasilkan maksimal 64 karakter.',
+        'unknown_token' => ':attribute hanya boleh memakai token {urut}, {romawi}, {bulan}, dan {tahun}.',
+        'invalid_characters' => ':attribute hanya boleh berisi huruf, angka, spasi, dan tanda . / _ -.',
+        'sequence_count' => ':attribute harus memuat tepat satu {urut}.',
+        'sequence_separator' => ':attribute: {urut} harus diapit tanda pemisah atau huruf, bukan angka, {bulan}, atau {tahun}.',
+        'year_required' => ':attribute harus memuat {tahun}.',
+        'proforma_month' => ':attribute harus memuat {romawi} atau {bulan} karena pola invoice ekspor direset tiap bulan.',
+    ],
+    'invoice_image_type' => ':attribute harus berupa gambar.',
     'product_media_invalid' => 'Media produk harus berupa foto atau video dari media library.',
     'product_thumbnail_invalid' => 'Thumbnail harus salah satu foto pada daftar media produk.',
     'stock_qty_positive' => 'Jumlah harus lebih dari 0.',
@@ -54,6 +66,16 @@ return [
     ],
 
     'attributes' => [
+        'invoiceNumberLocal' => 'pola nomor invoice lokal',
+        'invoiceNumberExport' => 'pola nomor invoice ekspor',
+        'proformaNumberExport' => 'pola nomor proforma ekspor',
+        'invoiceStyle' => 'format invoice lokal',
+        'invoiceSignerName' => 'nama penanda tangan',
+        'invoiceSignerTitle' => 'jabatan penanda tangan',
+        'invoiceHeaderMediaId' => 'kop invoice',
+        'invoiceFooterMediaId' => 'kaki invoice',
+        'invoiceShowFooter' => 'tampilkan kaki invoice',
+        'hsCode' => 'HS code',
         'slug' => 'slug',
         'code' => 'kode',
         'categoryId' => 'kategori',

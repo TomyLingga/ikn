@@ -6,9 +6,11 @@ import AdminModal from '@/components/admin/AdminModal';
 import { AdminPageHead, DataTable, RowActions, type Column } from '@/components/admin/AdminPage';
 import { I18nInput, MediaPicker, firstError, type FieldErrors } from '@/components/admin/cms';
 import { useLang } from '@/components/LanguageProvider';
+import Select from '@/components/Select';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { emptyI18n, tr, type I18n, type MediaSummary } from '@/lib/cms';
-import type { Category } from '@/lib/types';
+import { hasMonthToken, renderTemplate, templateError, templateErrorText } from '@/lib/invoice-number';
+import type { Category, InvoiceStyle } from '@/lib/types';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import NumberInput from '@/components/NumberInput';
 
@@ -19,10 +21,36 @@ interface CategoryForm {
   image: MediaSummary | null;
   sortOrder: number;
   isActive: boolean;
-  invoicePrefix: string;
+  invoiceNumberLocal: string;
+  invoiceNumberExport: string;
+  proformaNumberExport: string;
+  invoiceStyle: InvoiceStyle;
+  invoiceSignerName: string;
+  invoiceSignerTitle: string;
+  invoiceHeaderImage: MediaSummary | null;
+  invoiceFooterImage: MediaSummary | null;
+  invoiceShowFooter: boolean;
 }
 
-const emptyForm = (sortOrder: number): CategoryForm => ({ name: emptyI18n(), description: emptyI18n(), slug: '', image: null, sortOrder, isActive: true, invoicePrefix: '' });
+type TemplateField = 'invoiceNumberLocal' | 'invoiceNumberExport' | 'proformaNumberExport';
+
+const emptyForm = (sortOrder: number): CategoryForm => ({
+  name: emptyI18n(),
+  description: emptyI18n(),
+  slug: '',
+  image: null,
+  sortOrder,
+  isActive: true,
+  invoiceNumberLocal: '',
+  invoiceNumberExport: '',
+  proformaNumberExport: '',
+  invoiceStyle: 'sp',
+  invoiceSignerName: '',
+  invoiceSignerTitle: '',
+  invoiceHeaderImage: null,
+  invoiceFooterImage: null,
+  invoiceShowFooter: true,
+});
 
 function formFromRow(row: Category): CategoryForm {
   return {
@@ -32,19 +60,19 @@ function formFromRow(row: Category): CategoryForm {
     image: row.image,
     sortOrder: row.sortOrder,
     isActive: row.isActive,
-    invoicePrefix: row.invoicePrefix ?? '',
+    invoiceNumberLocal: row.invoiceNumberLocal ?? '',
+    invoiceNumberExport: row.invoiceNumberExport ?? '',
+    proformaNumberExport: row.proformaNumberExport ?? '',
+    invoiceStyle: row.invoiceStyle ?? 'sp',
+    invoiceSignerName: row.invoiceSignerName ?? '',
+    invoiceSignerTitle: row.invoiceSignerTitle ?? '',
+    invoiceHeaderImage: row.invoiceHeaderImage ?? null,
+    invoiceFooterImage: row.invoiceFooterImage ?? null,
+    invoiceShowFooter: row.invoiceShowFooter ?? true,
   };
 }
 
-const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-
-/** Bagian belakang nomor invoice bulan berjalan: /{urut}/{Romawi}/{tahun}. */
-function exampleSuffix(): string {
-  const now = new Date();
-  return `/{urut}/${ROMAN_MONTHS[now.getMonth()]}/${now.getFullYear()}`;
-}
-
-const cleanPrefix = (value: string) => value.trim().replace(/^[\/\s]+|[\/\s]+$/g, '');
+const clean = (value: string) => value.trim().replace(/\s+/g, ' ');
 
 function toPayload(form: CategoryForm) {
   return {
@@ -54,11 +82,21 @@ function toPayload(form: CategoryForm) {
     imageMediaId: form.image?.id ?? null,
     sortOrder: form.sortOrder,
     isActive: form.isActive,
-    invoicePrefix: cleanPrefix(form.invoicePrefix),
+    invoiceNumberLocal: clean(form.invoiceNumberLocal),
+    invoiceNumberExport: clean(form.invoiceNumberExport),
+    proformaNumberExport: clean(form.proformaNumberExport),
+    invoiceStyle: form.invoiceStyle,
+    invoiceSignerName: clean(form.invoiceSignerName) || null,
+    invoiceSignerTitle: clean(form.invoiceSignerTitle) || null,
+    invoiceHeaderMediaId: form.invoiceHeaderImage?.id ?? null,
+    invoiceFooterMediaId: form.invoiceFooterImage?.id ?? null,
+    invoiceShowFooter: form.invoiceShowFooter,
   };
 }
 
 // Kategori produk: GET/POST /admin/categories, PUT/DELETE /admin/categories/{id} (409 CATEGORY_IN_USE bila masih dipakai).
+// Dokumen invoice per kategori (ASUMSI A-113): tiga pola nomor dengan pratinjau langsung, format invoice lokal,
+// penanda tangan, kop/kaki gambar (kosong = Pengaturan Situs), dan pilihan kaki halaman.
 export default function AdminProductCategories() {
   const { lang } = useLang();
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
@@ -102,9 +140,33 @@ export default function AdminProductCategories() {
     setFormOpen(true);
   }
 
+  /** Galat pola di browser (sama dengan server) + aturan proforma vs invoice ekspor. */
+  function localTemplateError(field: TemplateField): string {
+    const value = clean(form[field]);
+    const code = templateError(value);
+    if (code) return templateErrorText(code, lang);
+    if (field === 'proformaNumberExport') {
+      if (value === clean(form.invoiceNumberExport)) return t('Harus berbeda dari pola invoice ekspor.', 'Must differ from the export invoice pattern.');
+      if (hasMonthToken(form.invoiceNumberExport) && !hasMonthToken(value)) {
+        return t('Harus memuat {romawi} atau {bulan} karena pola invoice ekspor direset tiap bulan.', 'Must contain {romawi} or {bulan} because the export invoice pattern resets every month.');
+      }
+    }
+    return '';
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
+    const localErrors: FieldErrors = {};
+    (['invoiceNumberLocal', 'invoiceNumberExport', 'proformaNumberExport'] as TemplateField[]).forEach((field) => {
+      const message = localTemplateError(field);
+      if (message) localErrors[field] = [message];
+    });
+    if (Object.keys(localErrors).length > 0) {
+      setFormErrors(localErrors);
+      setFormError(t('Periksa pola nomor invoice.', 'Check the invoice number patterns.'));
+      return;
+    }
     setSaving(true);
     setFormError('');
     setFormErrors({});
@@ -155,6 +217,29 @@ export default function AdminProductCategories() {
     }
   }
 
+  const now = new Date();
+  const templateField = (field: TemplateField, label: string, placeholder: string) => {
+    const value = clean(form[field]);
+    const serverError = firstError(formErrors, field);
+    const localError = value ? localTemplateError(field) : '';
+    return (
+      <label className="cat-template">
+        <span className="field-label">
+          {label} <span className="cms-req">*</span>
+        </span>
+        <input className="mono" value={form[field]} maxLength={100} required onChange={(e) => setForm({ ...form, [field]: e.target.value })} placeholder={placeholder} aria-invalid={!!(serverError || localError)} />
+        {value && !localError ? (
+          <small className="cat-template-preview">
+            {t('Contoh', 'Example')}: <span className="mono">{renderTemplate(value, 1, now)}</span>
+            {' · '}
+            {hasMonthToken(value) ? t('urutan mulai dari 001 tiap bulan', 'sequence restarts at 001 every month') : t('urutan mulai dari 001 tiap tahun', 'sequence restarts at 001 every year')}
+          </small>
+        ) : null}
+        {(serverError || localError) && <small className="cms-field-error">{serverError || localError}</small>}
+      </label>
+    );
+  };
+
   const columns: Column<Category>[] = [
     {
       key: 'name',
@@ -177,9 +262,17 @@ export default function AdminProductCategories() {
     { key: 'description', label: t('Deskripsi', 'Description'), render: (c) => <span className="admin-cell-wrap">{tr(c.description, lang) || '—'}</span> },
     { key: 'productCount', label: t('Produk', 'Products'), align: 'right', render: (c) => String(c.productCount ?? 0) },
     {
-      key: 'invoicePrefix',
-      label: t('Prefix invoice', 'Invoice prefix'),
-      render: (c) => (c.invoicePrefix ? <span className="mono">{c.invoicePrefix}</span> : <span className="muted">{t('Belum diisi', 'Not set')}</span>),
+      key: 'invoiceNumber',
+      label: t('Nomor invoice', 'Invoice number'),
+      render: (c) =>
+        c.invoiceNumberLocal ? (
+          <span className="admin-cell-wrap">
+            <span className="mono">{renderTemplate(c.invoiceNumberLocal, 1, now)}</span>
+            {c.invoiceNumberExport && <small className="admin-cell-sub mono">{t('Ekspor', 'Export')}: {renderTemplate(c.invoiceNumberExport, 1, now)}</small>}
+          </span>
+        ) : (
+          <span className="muted">{t('Belum diisi', 'Not set')}</span>
+        ),
     },
     { key: 'sortOrder', label: t('Urutan', 'Order'), align: 'right', render: (c) => String(c.sortOrder) },
     {
@@ -208,7 +301,7 @@ export default function AdminProductCategories() {
     <div>
       <AdminPageHead
         title={t('Kategori Produk', 'Product Categories')}
-        desc={t('Pengelompokan produk di katalog dan cakupan voucher.', 'Product groups used by the catalog and voucher scopes.')}
+        desc={t('Pengelompokan produk di katalog, cakupan voucher, dan format invoice per kategori.', 'Product groups used by the catalog, voucher scopes and per-category invoice formats.')}
         action={{ label: t('Tambah kategori', 'Add category'), icon: 'plus', onClick: () => openForm(null) }}
       />
 
@@ -242,22 +335,51 @@ export default function AdminProductCategories() {
                 <NumberInput min={0} value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) || 0 })} />
               </label>
             </div>
-            <label>
-              <span className="field-label">
-                {t('Prefix nomor invoice', 'Invoice number prefix')} <span className="cms-req">*</span>
-              </span>
-              <input value={form.invoicePrefix} maxLength={40} required onChange={(e) => setForm({ ...form, invoicePrefix: e.target.value })} placeholder={t('mis. RES atau PMS/X/INV/RA', 'e.g. RES or PMS/X/INV/RA')} />
-              <small className="muted">
-                {t('Nomor lengkap', 'Full number')}: <span className="mono">{(cleanPrefix(form.invoicePrefix) || 'RES') + exampleSuffix()}</span>
-                {t(', urutan dimulai dari 1 tiap bulan per kategori.', ', the sequence starts at 1 every month per category.')}
-              </small>
-              {firstError(formErrors, 'invoicePrefix') && <small className="cms-field-error">{firstError(formErrors, 'invoicePrefix')}</small>}
-            </label>
             <MediaPicker label={t('Gambar kategori', 'Category image')} value={form.image} onChange={(media) => setForm({ ...form, image: media })} accept="image" collection="categories" error={firstError(formErrors, 'imageMediaId')} />
             <label className="cms-check">
               <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
               <span>{t('Aktif (tampil di katalog)', 'Active (shown in catalog)')}</span>
             </label>
+
+            <section className="cat-doc" aria-labelledby="cat-doc-title">
+              <h3 id="cat-doc-title">{t('Dokumen invoice', 'Invoice documents')}</h3>
+              <p className="muted cat-doc-intro">
+                {t('Token yang bisa dipakai', 'Available tokens')}: <span className="mono">{'{urut}'}</span> {t('nomor urut (001)', 'sequence (001)')}, <span className="mono">{'{romawi}'}</span> {t('bulan Romawi', 'Roman month')}, <span className="mono">{'{bulan}'}</span> {t('bulan 2 digit', '2-digit month')}, <span className="mono">{'{tahun}'}</span> {t('tahun', 'year')}.{' '}
+                {t('Nomor yang sudah terbit tidak berubah.', 'Issued numbers do not change.')}
+              </p>
+              {templateField('invoiceNumberLocal', t('Pola nomor invoice lokal', 'Local invoice number pattern'), 'PMS/X/INV/RA/{urut}/{romawi}/{tahun}')}
+              {templateField('invoiceNumberExport', t('Pola nomor invoice ekspor', 'Export invoice number pattern'), 'PMS/X/INV/RA/E/{urut}/{romawi}/{tahun}')}
+              {templateField('proformaNumberExport', t('Pola nomor proforma ekspor', 'Export proforma number pattern'), 'PMS/X/PINV/RA/E/{urut}/{romawi}/{tahun}')}
+              <label>
+                <span className="field-label">{t('Format invoice lokal', 'Local invoice format')}</span>
+                <Select value={form.invoiceStyle} onChange={(e) => setForm({ ...form, invoiceStyle: e.target.value as InvoiceStyle })}>
+                  <option value="sp">{t('Surat Pesanan (SP), seperti barang karet', 'Purchase order (SP), as for rubber articles')}</option>
+                  <option value="contract">{t('Kontrak, seperti Resiprene', 'Contract, as for Resiprene')}</option>
+                </Select>
+                {firstError(formErrors, 'invoiceStyle') && <small className="cms-field-error">{firstError(formErrors, 'invoiceStyle')}</small>}
+              </label>
+              <div className="admin-form-row">
+                <label>
+                  <span className="field-label">{t('Nama penanda tangan', 'Signatory name')}</span>
+                  <input value={form.invoiceSignerName} maxLength={120} onChange={(e) => setForm({ ...form, invoiceSignerName: e.target.value })} placeholder={t('kosong = Pengaturan Checkout', 'empty = Checkout Settings')} />
+                  {firstError(formErrors, 'invoiceSignerName') && <small className="cms-field-error">{firstError(formErrors, 'invoiceSignerName')}</small>}
+                </label>
+                <label>
+                  <span className="field-label">{t('Jabatan penanda tangan', 'Signatory title')}</span>
+                  <input value={form.invoiceSignerTitle} maxLength={120} onChange={(e) => setForm({ ...form, invoiceSignerTitle: e.target.value })} />
+                  {firstError(formErrors, 'invoiceSignerTitle') && <small className="cms-field-error">{firstError(formErrors, 'invoiceSignerTitle')}</small>}
+                </label>
+              </div>
+              <MediaPicker label={t('Kop invoice', 'Invoice header')} value={form.invoiceHeaderImage} onChange={(media) => setForm({ ...form, invoiceHeaderImage: media })} accept="image" collection="invoice" error={firstError(formErrors, 'invoiceHeaderMediaId')} />
+              <MediaPicker label={t('Kaki invoice', 'Invoice footer')} value={form.invoiceFooterImage} onChange={(media) => setForm({ ...form, invoiceFooterImage: media })} accept="image" collection="invoice" error={firstError(formErrors, 'invoiceFooterMediaId')} />
+              <div className="cms-check-field">
+                <label className="cms-check">
+                  <input type="checkbox" checked={form.invoiceShowFooter} onChange={(e) => setForm({ ...form, invoiceShowFooter: e.target.checked })} />
+                  <span>{t('Tampilkan kaki halaman invoice', 'Show the invoice page footer')}</span>
+                </label>
+              </div>
+            </section>
+
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setFormOpen(false)}>
                 {t('Batal', 'Cancel')}

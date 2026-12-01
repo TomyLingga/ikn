@@ -54,6 +54,8 @@ class MediaSeeder extends Seeder
         // Kop & kaki cetakan invoice (pindaian kop surat klien dari doc/Invoice), ASUMSI A-83.
         'invoice-header.png' => 'invoice',
         'invoice-footer.png' => 'invoice',
+        // Kop invoice Resiprene beralamat (dari contoh invoice ekspor klien, doc/Invoice), ASUMSI A-113.
+        'invoice-header-resiprene.png' => 'invoice',
     ];
 
     /** Setting media yang diisi bawaan dari aset di atas bila masih kosong. */

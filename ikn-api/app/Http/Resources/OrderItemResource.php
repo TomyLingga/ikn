@@ -25,6 +25,8 @@ class OrderItemResource extends JsonResource
             'productId' => $item->product_id,
             'productSlug' => $snapshot['slug'] ?? null,
             'code' => $snapshot['code'] ?? null,
+            // HS code (ASUMSI A-113): dari snapshot checkout; order lama memakai HS code produk saat ini.
+            'hsCode' => $snapshot['hsCode'] ?? ($item->relationLoaded('product') ? optional($item->product)->hs_code : null),
             'name' => $item->productName(),
             'unit' => $snapshot['unit'] ?? null,
             'image' => $snapshot['image'] ?? null,

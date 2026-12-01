@@ -5435,7 +5435,8 @@ paths:
       - cookieAuth: []
       summary: 'Simpan proforma invoice (ASUMSI A-88, kontrak 11.11): simpan pertama = revisi 1 (issuedAt sekarang; bawaan untuk field kosong:
         portOfLoading dari pelabuhan muat term, portOfDischarge dari pelabuhan tujuan order bila ada, paymentTerms dari syarat bayar order), simpan
-        berikutnya menaikkan revision; nomor PI/{order} tetap. Customer diberi tahu (email + in-app order.proforma_updated).'
+        berikutnya menaikkan revision. Revisi 1 menerbitkan nomor dari pola proforma kategori dan memesan nomor urut di bingkai invoice ekspor
+        (ASUMSI A-113); nomor tetap di revisi berikutnya, proforma lama tetap PI/{order}. Customer diberi tahu (email + in-app order.proforma_updated).'
       parameters:
       - $ref: '#/components/parameters/OrderNumber'
       requestBody:
@@ -5457,11 +5458,75 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: 'PROFORMA_NOT_ALLOWED: order cancelled/expired (meta.status)'
+          description: 'PROFORMA_NOT_ALLOWED: order cancelled/expired or not a USD order (meta.status)'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /admin/orders/{number}/purchase-order:
+    put:
+      tags:
+      - admin-orders
+      security:
+      - cookieAuth: []
+      summary: Ubah nomor PO/SP/kontrak pembeli yang dicetak di invoice (ASUMSI A-113); semua status; dicatat audit
+      parameters:
+      - $ref: '#/components/parameters/OrderNumber'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderInput'
+      responses:
+        '200':
+          description: Order lengkap
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/orders/{number}/packing:
+    put:
+      tags:
+      - admin-orders
+      security:
+      - cookieAuth: []
+      summary: Isi/ubah rincian palet & batch (ASUMSI A-113) setelah barang dikirim; data kapal/B/L tidak berubah; dicatat audit
+      parameters:
+      - $ref: '#/components/parameters/OrderNumber'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PackingInput'
+      responses:
+        '200':
+          description: Order lengkap
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: 'PACKING_NOT_ALLOWED: order belum shipped atau batal (meta.status)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /admin/orders/{number}/freight-quotes:
     post:
       tags:
@@ -10607,11 +10672,48 @@ components:
         productCount:
           type: integer
           description: 'publik: produk published; admin: termasuk soft-deleted'
-        invoicePrefix:
+        invoiceNumberLocal:
           type: string
           nullable: true
-          description: 'hanya respons /admin/*: prefix nomor invoice kategori (ASUMSI A-102); wajib diisi sejak 2026-11-30 (migrasi mengisi kategori
-            lama), null hanya untuk baris lama yang belum dimigrasi'
+          example: PMS/X/INV/RA/{urut}/{romawi}/{tahun}
+          description: 'hanya respons /admin/*: pola nomor invoice order rupiah (ASUMSI A-113, menggantikan invoicePrefix A-102)'
+        invoiceNumberExport:
+          type: string
+          nullable: true
+          example: IKN.PPN/INV/PRPNE/{urut}/{tahun}
+          description: 'hanya /admin/*: pola nomor commercial invoice order USD'
+        proformaNumberExport:
+          type: string
+          nullable: true
+          example: IKN.PPN/PINV/PRPNE/{urut}/{tahun}
+          description: 'hanya /admin/*: pola nomor proforma; nomor urutnya dipesan di bingkai invoice ekspor sehingga sama dengan invoice order
+            itu'
+        invoiceStyle:
+          type: string
+          enum:
+          - sp
+          - contract
+          description: 'hanya /admin/*: format invoice lokal (sp = Surat Pesanan barang karet, contract = kontrak Resiprene)'
+        invoiceSignerName:
+          type: string
+          nullable: true
+          description: 'hanya /admin/*: penanda tangan invoice/proforma kategori; null = pengaturan checkout'
+        invoiceSignerTitle:
+          type: string
+          nullable: true
+        invoiceHeaderImage:
+          allOf:
+          - $ref: '#/components/schemas/MediaSummary'
+          nullable: true
+          description: 'hanya /admin/*: kop gambar kategori; null = kop Pengaturan Situs (A-83)'
+        invoiceFooterImage:
+          allOf:
+          - $ref: '#/components/schemas/MediaSummary'
+          nullable: true
+          description: 'hanya /admin/*: kaki gambar kategori; null = kaki Pengaturan Situs'
+        invoiceShowFooter:
+          type: boolean
+          description: 'hanya /admin/*: false = invoice tanpa kaki halaman (Resiprene)'
         createdAt:
           type: string
           format: date-time
@@ -10622,7 +10724,9 @@ components:
       type: object
       required:
       - name
-      - invoicePrefix
+      - invoiceNumberLocal
+      - invoiceNumberExport
+      - proformaNumberExport
       properties:
         slug:
           type: string
@@ -10639,15 +10743,53 @@ components:
           type: integer
         isActive:
           type: boolean
+        invoiceNumberLocal:
+          type: string
+          maxLength: 100
+          example: IKN.PPN/{romawi}/INV/PRPNE/L/{urut}/{tahun}
+          description: Pola nomor (ASUMSI A-113). Token {urut} (nomor urut minimal 3 digit), {romawi} (bulan Romawi), {bulan} (bulan 2 digit),
+            {tahun} (4 digit); tepat satu {urut}, wajib {tahun}, teks lain [A-Za-z0-9/._ -]; nomor hasil (urut 6 digit) maks. 64 karakter. Pola
+            dengan token bulan direset tiap bulan, tanpa bulan tiap tahun
+        invoiceNumberExport:
+          type: string
+          maxLength: 100
+          example: IKN.PPN/INV/PRPNE/{urut}/{tahun}
+          description: pola nomor commercial invoice order USD; aturan sama dengan invoiceNumberLocal
+        proformaNumberExport:
+          type: string
+          maxLength: 100
+          example: IKN.PPN/PINV/PRPNE/{urut}/{tahun}
+          description: pola nomor proforma; harus berbeda dari invoiceNumberExport dan memuat token bulan bila invoiceNumberExport memuatnya (422
+            proformaNumberExport)
+        invoiceStyle:
+          type: string
+          enum:
+          - sp
+          - contract
+          nullable: true
+          description: tidak dikirim = tetap; kosong = sp
+        invoiceSignerName:
+          type: string
+          nullable: true
+          maxLength: 120
+        invoiceSignerTitle:
+          type: string
+          nullable: true
+          maxLength: 120
+        invoiceHeaderMediaId:
+          type: integer
+          nullable: true
+          description: media gambar (bukan gambar = 422); dilindungi dari hapus media
+        invoiceFooterMediaId:
+          type: integer
+          nullable: true
+        invoiceShowFooter:
+          type: boolean
+          nullable: true
         invoicePrefix:
           type: string
-          minLength: 1
-          maxLength: 40
-          pattern: ^[A-Za-z0-9/._ -]*$
-          example: RES
-          description: 'ASUMSI A-102: wajib di POST dan PUT (kosong, tidak dikirim, atau tanpa huruf/angka seperti " / " = 422). Awal nomor invoice
-            order kategori ini ({prefix}/{urut per prefix per bulan}/{Romawi}/{tahun}); spasi dan / di ujung dibuang. Satu-satunya tempat prefix
-            diatur (pengaturan checkout tidak lagi punya prefix umum)'
+          deprecated: true
+          description: 'dihapus sejak 2026-12-01 (ASUMSI A-113): diabaikan bila dikirim'
     I18nList:
       type: object
       description: Daftar string per bahasa; input boleh string[] (dianggap id) — en kosong diisi dari id
@@ -10698,6 +10840,11 @@ components:
           type: string
         code:
           type: string
+        hsCode:
+          type: string
+          nullable: true
+          example: '39139090'
+          description: HS code (ASUMSI A-113), dicetak di dokumen ekspor
         name:
           $ref: '#/components/schemas/I18n'
         category:
@@ -10922,6 +11069,13 @@ components:
         code:
           type: string
           maxLength: 64
+        hsCode:
+          type: string
+          nullable: true
+          maxLength: 20
+          pattern: ^[0-9][0-9. ]*$
+          example: '39139090'
+          description: HS code untuk dokumen ekspor (ASUMSI A-113); tidak dikirim = tetap, kosong = dihapus
         categoryId:
           type: integer
         factoryLocationId:
@@ -12825,6 +12979,17 @@ components:
           type: string
           nullable: true
           maxLength: 1000
+        poNumber:
+          type: string
+          nullable: true
+          maxLength: 64
+          example: '4300084204'
+          description: nomor PO/SP/kontrak pembeli (ASUMSI A-113), opsional, juga untuk checkout penawaran (rfqOfferId); dicetak di invoice
+        poDate:
+          type: string
+          format: date
+          nullable: true
+          description: YYYY-MM-DD; hanya bersama poNumber (422 poNumber bila poDate tanpa nomor)
     AcceptPaymentInput:
       type: object
       description: Catatan verifikasi transfer (ASUMSI A-86), semua opsional dan informasi saja; satuan terkecil mata uang payment
@@ -12893,6 +13058,10 @@ components:
         code:
           type: string
           nullable: true
+        hsCode:
+          type: string
+          nullable: true
+          description: 'HS code dari snapshot checkout (order lama: HS code produk saat ini), ASUMSI A-113'
         name:
           $ref: '#/components/schemas/I18n'
         unit:
@@ -13405,7 +13574,8 @@ components:
               type: string
     ShipmentDetails:
       type: object
-      description: Data kapal/B/L order FOB/CIF saat shipped on board (ASUMSI A-88); kunci yang sama ada di timeline.meta sebagai vesselName/voyage/blNumber/blDate
+      description: Data kapal/B/L order FOB/CIF saat shipped on board (ASUMSI A-88; kunci yang sama ada di timeline.meta sebagai vesselName/voyage/blNumber/blDate)
+        dan rincian palet & batch (ASUMSI A-113, semua cara serah terima)
       properties:
         vessel:
           type: string
@@ -13420,6 +13590,114 @@ components:
           type: string
           format: date
           nullable: true
+        pallets:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/PalletRow'
+          description: rincian palet & batch (ASUMSI A-113); baris tanpa palet dan batch dibuang
+        marks:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: MARKS & NOS invoice ekspor, satu tanda per baris
+        containerNo:
+          type: string
+          nullable: true
+          maxLength: 60
+        sealNo:
+          type: string
+          nullable: true
+          maxLength: 60
+    PalletRow:
+      type: object
+      description: 'Satu palet (ASUMSI A-113): palletNo atau batchNo wajib salah satu'
+      properties:
+        palletNo:
+          type: string
+          nullable: true
+          maxLength: 30
+          example: '143'
+        batchNo:
+          type: string
+          nullable: true
+          maxLength: 60
+          example: 1060725 - 1150725
+        bags:
+          type: integer
+          nullable: true
+          minimum: 0
+          example: 40
+        netWeightKg:
+          type: number
+          nullable: true
+          minimum: 0
+          example: 1000
+          description: kg, dibulatkan 3 desimal
+    PackingInput:
+      type: object
+      description: 'PUT /admin/orders/{number}/packing (ASUMSI A-113): semua opsional; body kosong = rincian dihapus'
+      properties:
+        pallets:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/PalletRow'
+          description: rincian palet & batch (ASUMSI A-113); baris tanpa palet dan batch dibuang
+        marks:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: MARKS & NOS invoice ekspor, satu tanda per baris
+        containerNo:
+          type: string
+          nullable: true
+          maxLength: 60
+        sealNo:
+          type: string
+          nullable: true
+          maxLength: 60
+    PurchaseOrderInput:
+      type: object
+      description: PUT /admin/orders/{number}/purchase-order (ASUMSI A-113); poNumber kosong = PO dihapus (tanggal ikut kosong)
+      properties:
+        poNumber:
+          type: string
+          nullable: true
+          maxLength: 64
+        poDate:
+          type: string
+          format: date
+          nullable: true
+          description: hanya bersama poNumber
+    InvoiceProfile:
+      type: object
+      description: Data cetakan invoice dari kategori order (ASUMSI A-113)
+      properties:
+        style:
+          type: string
+          enum:
+          - sp
+          - contract
+        signerName:
+          type: string
+          nullable: true
+          description: penanda tangan kategori; kosong = pengaturan checkout
+        signerTitle:
+          type: string
+          nullable: true
+        headerImage:
+          allOf:
+          - $ref: '#/components/schemas/MediaSummary'
+          nullable: true
+          description: null = kop Pengaturan Situs
+        footerImage:
+          allOf:
+          - $ref: '#/components/schemas/MediaSummary'
+          nullable: true
+          description: null = kaki Pengaturan Situs
+        showFooter:
+          type: boolean
     DestinationPort:
       type: object
       description: 'Pelabuhan tujuan CIF (ASUMSI A-89): teks bebas + negara + pin peta, dipilih lewat GET /geo/search?scope=world; tanpa master
@@ -13622,15 +13900,15 @@ components:
           nullable: true
     Proforma:
       type: object
-      description: 'Data proforma invoice per order (ASUMSI A-88): nomor PI/{order} tetap, label menambah " Rev.N" untuk revisi > 1; cetakan dirender
-        FE dari Order'
+      description: 'Data proforma invoice per order (ASUMSI A-88): nomor dari pola proforma kategori (A-113; proforma lama PI/{order}), tetap
+        di semua revisi; label menambah " Rev.N" untuk revisi > 1; cetakan dirender FE dari Order'
       properties:
         number:
           type: string
-          example: PI/IKN-20261103-00001
+          example: IKN.PPN/PINV/PRPNE/021/2026
         label:
           type: string
-          example: PI/IKN-20261103-00001 Rev.2
+          example: IKN.PPN/PINV/PRPNE/021/2026 Rev.2
         revision:
           type: integer
           minimum: 1
@@ -13692,7 +13970,21 @@ components:
         invoiceNumber:
           type: string
           nullable: true
-          example: INV/2026/09/00021
+          example: PMS/X/INV/RA/077/IV/2026
+          description: diterbitkan saat paid dari pola kategori × pasar (ASUMSI A-113); order USD berproforma memakai nomor urut + periode proformanya
+        poNumber:
+          type: string
+          nullable: true
+          description: nomor PO/SP/kontrak pembeli (ASUMSI A-113)
+        poDate:
+          type: string
+          format: date
+          nullable: true
+        invoiceProfile:
+          $ref: '#/components/schemas/InvoiceProfile'
+        canEditPacking:
+          type: boolean
+          description: PUT /admin/orders/{number}/packing diizinkan (shipped/delivered/completed)
         date:
           type: string
           format: date-time
@@ -14283,6 +14575,26 @@ components:
           format: date
           nullable: true
           description: 'order FOB/CIF: opsional, tidak boleh di masa depan; Order.shippedAt mengikuti tanggal ini (jam saat ini), kosong = sekarang'
+        pallets:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/PalletRow'
+          description: 'hanya untuk shipped, semua cara serah terima: rincian palet & batch (ASUMSI A-113), tidak masuk histori; baris tanpa palet
+            dan batch dibuang'
+        marks:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: MARKS & NOS invoice ekspor, satu tanda per baris
+        containerNo:
+          type: string
+          nullable: true
+          maxLength: 60
+        sealNo:
+          type: string
+          nullable: true
+          maxLength: 60
     WebhookResponse:
       type: object
       properties:

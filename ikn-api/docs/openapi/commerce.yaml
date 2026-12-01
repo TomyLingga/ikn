@@ -329,13 +329,36 @@ paths:
     put:
       tags: [admin-orders]
       security: [{ cookieAuth: [] }]
-      summary: 'Simpan proforma invoice (ASUMSI A-88, kontrak 11.11): simpan pertama = revisi 1 (issuedAt sekarang; bawaan untuk field kosong: portOfLoading dari pelabuhan muat term, portOfDischarge dari pelabuhan tujuan order bila ada, paymentTerms dari syarat bayar order), simpan berikutnya menaikkan revision; nomor PI/{order} tetap. Customer diberi tahu (email + in-app order.proforma_updated).'
+      summary: 'Simpan proforma invoice (ASUMSI A-88, kontrak 11.11): simpan pertama = revisi 1 (issuedAt sekarang; bawaan untuk field kosong: portOfLoading dari pelabuhan muat term, portOfDischarge dari pelabuhan tujuan order bila ada, paymentTerms dari syarat bayar order), simpan berikutnya menaikkan revision. Revisi 1 menerbitkan nomor dari pola proforma kategori dan memesan nomor urut di bingkai invoice ekspor (ASUMSI A-113); nomor tetap di revisi berikutnya, proforma lama tetap PI/{order}. Customer diberi tahu (email + in-app order.proforma_updated).'
       parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProformaInput' } } } }
       responses:
         '200': { description: 'Order lengkap dengan proforma terbaru', content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Order' } } } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: 'PROFORMA_NOT_ALLOWED: order cancelled/expired (meta.status)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: 'PROFORMA_NOT_ALLOWED: order cancelled/expired or not a USD order (meta.status)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /admin/orders/{number}/purchase-order:
+    put:
+      tags: [admin-orders]
+      security: [{ cookieAuth: [] }]
+      summary: 'Ubah nomor PO/SP/kontrak pembeli yang dicetak di invoice (ASUMSI A-113); semua status; dicatat audit'
+      parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrderInput' } } } }
+      responses:
+        '200': { description: 'Order lengkap', content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Order' } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /admin/orders/{number}/packing:
+    put:
+      tags: [admin-orders]
+      security: [{ cookieAuth: [] }]
+      summary: 'Isi/ubah rincian palet & batch (ASUMSI A-113) setelah barang dikirim; data kapal/B/L tidak berubah; dicatat audit'
+      parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PackingInput' } } } }
+      responses:
+        '200': { description: 'Order lengkap', content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Order' } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: 'PACKING_NOT_ALLOWED: order belum shipped atau batal (meta.status)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /admin/orders/{number}/freight-quotes:
     post:
       tags: [admin-orders]
@@ -620,6 +643,8 @@ components:
         destinationPort: { allOf: [{ $ref: '#/components/schemas/DestinationPort' }], nullable: true, description: 'WAJIB (name, country, lat, lng; 422 destinationPort.*) bila term requiresDestinationPort (CIF, ASUMSI A-89); diabaikan untuk term lain. Order dibuat awaiting_freight tanpa payment' }
         voucherCode: { type: string, nullable: true, description: 'hanya order IDR; order USD → 409 VOUCHER_INVALID reason currency' }
         note: { type: string, nullable: true, maxLength: 1000 }
+        poNumber: { type: string, nullable: true, maxLength: 64, example: '4300084204', description: 'nomor PO/SP/kontrak pembeli (ASUMSI A-113), opsional, juga untuk checkout penawaran (rfqOfferId); dicetak di invoice' }
+        poDate: { type: string, format: date, nullable: true, description: 'YYYY-MM-DD; hanya bersama poNumber (422 poNumber bila poDate tanpa nomor)' }
     AcceptPaymentInput:
       type: object
       description: 'Catatan verifikasi transfer (ASUMSI A-86), semua opsional dan informasi saja; satuan terkecil mata uang payment'
@@ -647,6 +672,7 @@ components:
         productId: { type: integer }
         productSlug: { type: string }
         code: { type: string, nullable: true }
+        hsCode: { type: string, nullable: true, description: 'HS code dari snapshot checkout (order lama: HS code produk saat ini), ASUMSI A-113' }
         name: { $ref: '#/components/schemas/I18n' }
         unit: { type: string, nullable: true }
         image: { type: string, nullable: true }
@@ -803,12 +829,48 @@ components:
         actor: { type: object, nullable: true, properties: { id: { type: integer }, name: { type: string } } }
     ShipmentDetails:
       type: object
-      description: 'Data kapal/B/L order FOB/CIF saat shipped on board (ASUMSI A-88); kunci yang sama ada di timeline.meta sebagai vesselName/voyage/blNumber/blDate'
+      description: 'Data kapal/B/L order FOB/CIF saat shipped on board (ASUMSI A-88; kunci yang sama ada di timeline.meta sebagai vesselName/voyage/blNumber/blDate) dan rincian palet & batch (ASUMSI A-113, semua cara serah terima)'
       properties:
         vessel: { type: string, nullable: true }
         voyage: { type: string, nullable: true }
         blNumber: { type: string, nullable: true }
         blDate: { type: string, format: date, nullable: true }
+        pallets: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/PalletRow' }, description: 'rincian palet & batch (ASUMSI A-113); baris tanpa palet dan batch dibuang' }
+        marks: { type: string, nullable: true, maxLength: 500, description: 'MARKS & NOS invoice ekspor, satu tanda per baris' }
+        containerNo: { type: string, nullable: true, maxLength: 60 }
+        sealNo: { type: string, nullable: true, maxLength: 60 }
+    PalletRow:
+      type: object
+      description: 'Satu palet (ASUMSI A-113): palletNo atau batchNo wajib salah satu'
+      properties:
+        palletNo: { type: string, nullable: true, maxLength: 30, example: '143' }
+        batchNo: { type: string, nullable: true, maxLength: 60, example: '1060725 - 1150725' }
+        bags: { type: integer, nullable: true, minimum: 0, example: 40 }
+        netWeightKg: { type: number, nullable: true, minimum: 0, example: 1000, description: 'kg, dibulatkan 3 desimal' }
+    PackingInput:
+      type: object
+      description: 'PUT /admin/orders/{number}/packing (ASUMSI A-113): semua opsional; body kosong = rincian dihapus'
+      properties:
+        pallets: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/PalletRow' }, description: 'rincian palet & batch (ASUMSI A-113); baris tanpa palet dan batch dibuang' }
+        marks: { type: string, nullable: true, maxLength: 500, description: 'MARKS & NOS invoice ekspor, satu tanda per baris' }
+        containerNo: { type: string, nullable: true, maxLength: 60 }
+        sealNo: { type: string, nullable: true, maxLength: 60 }
+    PurchaseOrderInput:
+      type: object
+      description: 'PUT /admin/orders/{number}/purchase-order (ASUMSI A-113); poNumber kosong = PO dihapus (tanggal ikut kosong)'
+      properties:
+        poNumber: { type: string, nullable: true, maxLength: 64 }
+        poDate: { type: string, format: date, nullable: true, description: 'hanya bersama poNumber' }
+    InvoiceProfile:
+      type: object
+      description: 'Data cetakan invoice dari kategori order (ASUMSI A-113)'
+      properties:
+        style: { type: string, enum: [sp, contract] }
+        signerName: { type: string, nullable: true, description: 'penanda tangan kategori; kosong = pengaturan checkout' }
+        signerTitle: { type: string, nullable: true }
+        headerImage: { allOf: [{ $ref: '#/components/schemas/MediaSummary' }], nullable: true, description: 'null = kop Pengaturan Situs' }
+        footerImage: { allOf: [{ $ref: '#/components/schemas/MediaSummary' }], nullable: true, description: 'null = kaki Pengaturan Situs' }
+        showFooter: { type: boolean }
     DestinationPort:
       type: object
       description: 'Pelabuhan tujuan CIF (ASUMSI A-89): teks bebas + negara + pin peta, dipilih lewat GET /geo/search?scope=world; tanpa master pelabuhan'
@@ -876,10 +938,10 @@ components:
         validUntil: { type: string, format: date, nullable: true }
     Proforma:
       type: object
-      description: 'Data proforma invoice per order (ASUMSI A-88): nomor PI/{order} tetap, label menambah " Rev.N" untuk revisi > 1; cetakan dirender FE dari Order'
+      description: 'Data proforma invoice per order (ASUMSI A-88): nomor dari pola proforma kategori (A-113; proforma lama PI/{order}), tetap di semua revisi; label menambah " Rev.N" untuk revisi > 1; cetakan dirender FE dari Order'
       properties:
-        number: { type: string, example: PI/IKN-20261103-00001 }
-        label: { type: string, example: PI/IKN-20261103-00001 Rev.2 }
+        number: { type: string, example: IKN.PPN/PINV/PRPNE/021/2026 }
+        label: { type: string, example: IKN.PPN/PINV/PRPNE/021/2026 Rev.2 }
         revision: { type: integer, minimum: 1 }
         vesselName: { type: string, nullable: true }
         voyage: { type: string, nullable: true }
@@ -899,7 +961,11 @@ components:
       properties:
         id: { type: integer }
         number: { type: string, example: IKN-20260921-00043 }
-        invoiceNumber: { type: string, nullable: true, example: INV/2026/09/00021 }
+        invoiceNumber: { type: string, nullable: true, example: 'PMS/X/INV/RA/077/IV/2026', description: 'diterbitkan saat paid dari pola kategori × pasar (ASUMSI A-113); order USD berproforma memakai nomor urut + periode proformanya' }
+        poNumber: { type: string, nullable: true, description: 'nomor PO/SP/kontrak pembeli (ASUMSI A-113)' }
+        poDate: { type: string, format: date, nullable: true }
+        invoiceProfile: { $ref: '#/components/schemas/InvoiceProfile' }
+        canEditPacking: { type: boolean, description: 'PUT /admin/orders/{number}/packing diizinkan (shipped/delivered/completed)' }
         date: { type: string, format: date-time }
         status: { $ref: '#/components/schemas/OrderStatus' }
         paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
@@ -1048,6 +1114,10 @@ components:
         voyage: { type: string, nullable: true, maxLength: 60, description: 'order FOB/CIF: opsional' }
         blNumber: { type: string, nullable: true, maxLength: 60, description: 'order FOB/CIF: WAJIB untuk shipped (422 blNumber); disalin ke Order.trackingNumber' }
         blDate: { type: string, format: date, nullable: true, description: 'order FOB/CIF: opsional, tidak boleh di masa depan; Order.shippedAt mengikuti tanggal ini (jam saat ini), kosong = sekarang' }
+        pallets: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/PalletRow' }, description: 'hanya untuk shipped, semua cara serah terima: rincian palet & batch (ASUMSI A-113), tidak masuk histori; baris tanpa palet dan batch dibuang' }
+        marks: { type: string, nullable: true, maxLength: 500, description: 'MARKS & NOS invoice ekspor, satu tanda per baris' }
+        containerNo: { type: string, nullable: true, maxLength: 60 }
+        sealNo: { type: string, nullable: true, maxLength: 60 }
     WebhookResponse:
       type: object
       properties:

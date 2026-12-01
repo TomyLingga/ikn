@@ -4617,3 +4617,28 @@ div.media-thumb {
 @media (prefers-reduced-motion: reduce) {
   .admin-app .admin-fold-chevron { transition: none; }
 }
+
+/* ===== Dokumen invoice (A-113): pola nomor kategori, editor palet & batch, kartu Dokumen invoice ===== */
+:is(.admin-app, .admin-modal-backdrop) .cat-doc { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--line); }
+:is(.admin-app, .admin-modal-backdrop) .cat-doc h3,
+.admin-app .inv-doc-title { margin: 0; font-size: 0.98rem; font-weight: 650; }
+:is(.admin-app, .admin-modal-backdrop) .cat-doc-intro { margin: 0; font-size: 0.84rem; line-height: 1.55; }
+:is(.admin-app, .admin-modal-backdrop) .cat-template-preview { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 0.8rem; overflow-wrap: anywhere; }
+:is(.admin-app, .admin-modal-backdrop) .pk-editor { display: flex; flex-direction: column; gap: 12px; }
+:is(.admin-app, .admin-modal-backdrop) .pk-table { display: flex; flex-direction: column; gap: 6px; }
+:is(.admin-app, .admin-modal-backdrop) .pk-row { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 1fr) 36px; gap: 6px; align-items: center; }
+:is(.admin-app, .admin-modal-backdrop) .pk-row input { min-width: 0; }
+:is(.admin-app, .admin-modal-backdrop) .pk-head span { font-size: 0.74rem; font-weight: 600; color: var(--ink-soft); }
+:is(.admin-app, .admin-modal-backdrop) .pk-remove { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+:is(.admin-app, .admin-modal-backdrop) .pk-error { grid-column: 1 / -1; }
+:is(.admin-app, .admin-modal-backdrop) .pk-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+:is(.admin-app, .admin-modal-backdrop) .pk-total { font-size: 0.82rem; }
+:is(.admin-app, .admin-modal-backdrop) .pk-details { border: 1px solid var(--line); border-radius: var(--adm-r, 8px); padding: 10px 12px; }
+:is(.admin-app, .admin-modal-backdrop) .pk-details > summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+:is(.admin-app, .admin-modal-backdrop) .pk-details[open] > summary { margin-bottom: 10px; }
+.admin-app .inv-doc-po { margin-bottom: 4px; }
+@media (max-width: 640px) {
+  :is(.admin-app, .admin-modal-backdrop) .pk-head { display: none; }
+  :is(.admin-app, .admin-modal-backdrop) .pk-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+  :is(.admin-app, .admin-modal-backdrop) .pk-row > :nth-child(2) { grid-column: 2 / 4; }
+}

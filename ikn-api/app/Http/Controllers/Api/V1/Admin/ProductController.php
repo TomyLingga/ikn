@@ -89,6 +89,10 @@ class ProductController extends ApiController
         $attributes = [
             'slug' => $this->slug($data['slug'] ?? null, $data['name']['id'] ?? '', $existing),
             'code' => trim($data['code']),
+            // HS code (ASUMSI A-113): kunci tidak dikirim = nilai lama; kosong = dihapus.
+            'hs_code' => array_key_exists('hsCode', $data)
+                ? (trim((string) $data['hsCode']) !== '' ? trim((string) $data['hsCode']) : null)
+                : ($existing->hs_code ?? null),
             'category_id' => (int) $data['categoryId'],
             // Pabrik asal (ASUMSI A-90): kunci tidak dikirim = nilai lama; null = pabrik bawaan.
             'factory_location_id' => array_key_exists('factoryLocationId', $data)

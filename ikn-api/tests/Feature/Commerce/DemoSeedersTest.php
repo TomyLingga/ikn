@@ -78,7 +78,8 @@ class DemoSeedersTest extends TestCase
         $this->assertSame('Belawan', $proforma->port_of_loading);
         $this->assertSame('Port Klang', $proforma->port_of_discharge);
         $this->assertNotNull($proforma->payment_terms);
-        $this->assertSame('PI/'.$order->number, $proforma->label());
+        // Nomor dari pola proforma Resiprene (ASUMSI A-113): IKN.PPN/PINV/PRPNE/{urut}/{tahun}.
+        $this->assertMatchesRegularExpression('#^IKN\.PPN/PINV/PRPNE/\d{3}/\d{4}$#', $proforma->label());
 
         // Order CIF (ASUMSI A-89): menunggu penawaran ongkir, tanpa payment, pelabuhan tujuan tersimpan, satu penawaran admin 3 baris.
         $cif = $usd->first(fn (Order $o) => $o->delivery_term === 'cif' && $o->status === Order::STATUS_AWAITING_FREIGHT && ($o->destination_port['name'] ?? '') === 'Port Klang');

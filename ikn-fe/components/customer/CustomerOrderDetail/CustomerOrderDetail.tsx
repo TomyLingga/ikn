@@ -1161,6 +1161,12 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                   {t('Catatan', 'Note')}: {order.note}
                 </p>
               )}
+              {order.poNumber && (
+                <p className={styles.muted}>
+                  {t('PO/kontrak', 'PO/contract')}: {order.poNumber}
+                  {order.poDate ? ` · ${formatDate(order.poDate, lang)}` : ''}
+                </p>
+              )}
             </div>
           </section>
 

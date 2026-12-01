@@ -325,3 +325,76 @@
   .headImage { width: 100%; margin: 0 0 8mm; }
   .pageFoot { position: fixed; right: 0; bottom: 0; left: 0; }
 }
+
+/* ---- Format per kategori (A-113) ---- */
+/* Kategori tanpa kaki halaman (Resiprene: alamat di kop). */
+.sheet.noFoot { padding-bottom: 14mm; }
+
+.numberPlain { padding: 0 !important; font-weight: 700; }
+
+/* Rujukan PO/kontrak: baris pertama tebal bergaris bawah (SP), polos (kontrak); catatan pengiriman tidak tebal. */
+.refPlain td { font-weight: 400; }
+.refNote {
+  display: block;
+  margin-top: 4px;
+  font-size: 9.5pt;
+  font-weight: 400;
+}
+
+.palletGrid {
+  display: grid;
+  grid-template-columns: 22% 48% 30%;
+  text-align: center;
+}
+
+.palletHead td { padding-top: 10px; }
+.palletHead u { text-decoration: underline; }
+
+/* Kolom JUMLAH BARANG di baris ringkasan format kontrak: total berat dalam kotak. */
+.contract .payRow td.noTop { border-top: 0; }
+.qtyTotal {
+  text-align: right;
+  white-space: nowrap;
+  border-top: 1px solid #000;
+  border-bottom: 1px solid #000;
+}
+
+.contract .colDesc { width: 46%; }
+.contract .colQty { width: 16%; }
+.contract .words { padding: 4px 6px 14px; }
+.contract .parties { margin-bottom: 18px; }
+
+.partiesSingle { grid-template-columns: 1fr; gap: 10px; }
+/* "Berhutang kepada ..." di bawah alamat, mulai sekitar sepertiga lebar seperti invoice barang karet klien. */
+.partiesSingle .intro {
+  align-self: start;
+  margin-left: 30%;
+  padding-left: 0;
+  font-size: 10.5pt;
+}
+
+.sign strong + strong { margin-top: 2px; }
+
+@media print {
+  .sheet.noFoot { padding-bottom: 0; }
+}
+
+/* Cetak A4 (A-113): margin halaman tetap, latar putih di semua halaman, ruang kosong tabel lebih pendek agar invoice
+   satu produk muat satu halaman bersama tanda tangan dan kaki. */
+@page {
+  size: A4;
+  margin: 10mm 12mm;
+}
+
+@media print {
+  :global(html):has(.sheetWrap),
+  :global(body):has(.sheetWrap) { background: #fff !important; }
+  .sheet { padding-bottom: 28mm; }
+  .sheet.noFoot { padding-bottom: 0; }
+  .headImage { margin-bottom: 5mm; }
+  .titleBlock { margin: 2px 0 8px; }
+  .parties { margin-bottom: 8px; }
+  .spacer td { height: 6mm; }
+  .foot { margin-top: 8px; }
+  .signSpace { height: 16mm; }
+}

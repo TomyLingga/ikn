@@ -56,6 +56,8 @@ class CheckoutRequest extends FormRequest
             'bankAccountId' => ['nullable', 'integer'],
             'voucherCode' => ['nullable', 'string', 'max:64'],
             'note' => ['nullable', 'string', 'max:1000'],
+            // Nomor PO/kontrak pembeli (ASUMSI A-113), opsional, dicetak di invoice; tanggal hanya bersama nomornya.
+            ...\App\Http\Requests\Admin\UpdatePurchaseOrderRequest::purchaseOrderRules(),
             'destinationPort' => ['nullable', 'array'],
             'destinationPort.name' => ['nullable', 'string', 'max:120'],
             'destinationPort.country' => ['nullable', 'string', 'max:80'],

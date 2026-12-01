@@ -69,8 +69,11 @@ class ProformaTest extends TestCase
         $first = $this->actingAs($admin)->putJson($url, [
             'vesselName' => ' MV Test Vessel ', 'etd' => '2026-11-20', 'eta' => '2026-11-27', 'validUntil' => '2026-11-15', 'portOfLoading' => '',
         ])->assertOk();
-        $first->assertJsonPath('data.proforma.number', 'PI/'.$order->number)
-            ->assertJsonPath('data.proforma.label', 'PI/'.$order->number)
+        // Nomor dari pola proforma (ASUMSI A-113); kategori test tanpa pola = turunan prefix cadangan PMS/X/INV/RA.
+        $now = now()->setTimezone(config('app.timezone'));
+        $pi = 'PMS/X/INV/RA/PI/E/001/'.\App\Services\Commerce\DocumentNumberTemplate::ROMAN_MONTHS[$now->month - 1].'/'.$now->format('Y');
+        $first->assertJsonPath('data.proforma.number', $pi)
+            ->assertJsonPath('data.proforma.label', $pi)
             ->assertJsonPath('data.proforma.revision', 1)
             ->assertJsonPath('data.proforma.vesselName', 'MV Test Vessel')
             ->assertJsonPath('data.proforma.voyage', null)
@@ -86,7 +89,7 @@ class ProformaTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['user_id' => $admin->id, 'subject_type' => 'Order', 'subject_id' => $order->id, 'action' => 'PUT api/v1/admin/orders/{order}/proforma']);
         Mail::assertQueued(ProformaUpdated::class, fn (ProformaUpdated $mail) => $mail->hasTo('buyer@rubbertrade.example') && $mail->proforma->revision === 1);
         $notification = UserNotification::where('user_id', $this->exporter->id)->where('type', 'order.proforma_updated')->firstOrFail();
-        $this->assertStringContainsString('PI/'.$order->number, $notification->body['en']);
+        $this->assertStringContainsString($pi, $notification->body['en']);
         $this->assertSame('/dashboard/pesanan/'.$order->number, $notification->url);
 
         // Simpan kedua = revisi 2: nomor tetap, label bertanda revisi, issuedAt tidak berubah, field kosong tidak diisi bawaan lagi.
@@ -94,8 +97,8 @@ class ProformaTest extends TestCase
         $second = $this->actingAs($editor)->putJson($url, [
             'vesselName' => 'MV Second Vessel', 'voyage' => '0412N', 'portOfDischarge' => 'Port Klang', 'paymentTerms' => $expectedTerms, 'notes' => "Partial shipment not allowed.\nShipped in 25 kg bales.",
         ])->assertOk();
-        $second->assertJsonPath('data.proforma.number', 'PI/'.$order->number)
-            ->assertJsonPath('data.proforma.label', 'PI/'.$order->number.' Rev.2')
+        $second->assertJsonPath('data.proforma.number', $pi)
+            ->assertJsonPath('data.proforma.label', $pi.' Rev.2')
             ->assertJsonPath('data.proforma.revision', 2)
             ->assertJsonPath('data.proforma.vesselName', 'MV Second Vessel')->assertJsonPath('data.proforma.voyage', '0412N')
             ->assertJsonPath('data.proforma.portOfLoading', null)->assertJsonPath('data.proforma.portOfDischarge', 'Port Klang')
@@ -108,7 +111,7 @@ class ProformaTest extends TestCase
 
         // Email proforma: label revisi, kapal, pelabuhan bongkar, tautan pesanan (bahasa customer = en).
         $html = $this->renderMail(new ProformaUpdated($order->fresh(), OrderProforma::where('order_id', $order->id)->firstOrFail()));
-        $this->assertStringContainsString('PI/'.$order->number.' Rev.2', $html);
+        $this->assertStringContainsString($pi.' Rev.2', $html);
         $this->assertStringContainsString('MV Second Vessel', $html);
         $this->assertStringContainsString('Port Klang', $html);
         $this->assertStringContainsString('/dashboard/pesanan/'.$order->number, $html);
@@ -117,7 +120,7 @@ class ProformaTest extends TestCase
         // Customer melihat proforma di detail pesanannya.
         $this->app['auth']->forgetGuards();
         $this->actingAs($this->exporter)->getJson('/api/v1/customer/orders/'.$order->number)->assertOk()
-            ->assertJsonPath('data.proforma.revision', 2)->assertJsonPath('data.proforma.label', 'PI/'.$order->number.' Rev.2')
+            ->assertJsonPath('data.proforma.revision', 2)->assertJsonPath('data.proforma.label', $pi.' Rev.2')
             ->assertJsonPath('data.isPort', true)->assertJsonPath('data.canEditProforma', true)
             ->assertJsonPath('data.deliveryTerm.loadingPort', 'Belawan')->assertJsonPath('data.paymentTerm.code', 'tt_advance')
             ->assertJsonPath('data.payment.bankAccount.swiftCode', 'BMRIIDJA');

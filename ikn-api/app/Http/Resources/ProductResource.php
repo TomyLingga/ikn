@@ -53,6 +53,8 @@ class ProductResource extends JsonResource
             'id' => $this->id,
             'slug' => $this->slug,
             'code' => $this->code,
+            // HS code (ASUMSI A-113), dicetak di dokumen ekspor; null bila belum diisi.
+            'hsCode' => $this->hs_code,
             'name' => $this->name,
             'category' => $this->category ? ['slug' => $this->category->slug, 'name' => $this->category->name] : null,
             'kind' => $this->kind,

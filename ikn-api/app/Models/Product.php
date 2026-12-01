@@ -23,7 +23,7 @@ class Product extends Model
 
     // stock_qty dan reserved_qty sengaja tidak fillable: hanya StockLedger yang menulisnya (arsitektur bagian 8).
     protected $fillable = [
-        'slug', 'code', 'category_id', 'factory_location_id', 'name', 'kind', 'summary', 'highlights', 'specs', 'applications',
+        'slug', 'code', 'hs_code', 'category_id', 'factory_location_id', 'name', 'kind', 'summary', 'highlights', 'specs', 'applications',
         'solubility', 'aliases', 'price_mode', 'price', 'promo_price', 'price_usd', 'promo_starts_at', 'promo_ends_at',
         'unit', 'moq', 'weight_gram', 'length_cm', 'width_cm', 'height_cm', 'stock_status', 'is_taxable', 'is_published', 'rating_avg', 'review_count',
     ];

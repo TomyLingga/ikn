@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Http\Requests\Concerns\CommerceAttributes;
 use App\Models\Order;
+use App\Support\PackingDetails;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -38,7 +39,7 @@ class UpdateOrderStatusRequest extends FormRequest
             'voyage' => ['nullable', 'string', 'max:60'],
             'blNumber' => array_merge(['nullable', 'string', 'max:60'], $vesselRequired),
             'blDate' => ['nullable', 'date', 'before_or_equal:today'],
-        ];
+        ] + PackingDetails::rules(); // rincian palet & batch opsional saat shipped (ASUMSI A-113)
     }
 
     public function messages(): array

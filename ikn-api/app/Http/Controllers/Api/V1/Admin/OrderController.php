@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\UpdateOrderStatusRequest;
 use App\Http\Resources\OrderResource;
 use App\Http\Resources\OrderSummaryResource;
 use App\Models\Order;
+use App\Support\PackingDetails;
 use App\Models\OrderInstallment;
 use App\Services\Commerce\OrderStateMachine;
 use App\Services\Payment\PaymentService;
@@ -87,6 +88,9 @@ class OrderController extends ApiController
             'courier' => $data['courier'] ?? null,
             'trackingNumber' => $data['trackingNumber'] ?? null,
         ];
+        if ($data['status'] === Order::STATUS_SHIPPED && PackingDetails::present($data)) {
+            $meta['packing'] = PackingDetails::normalize($data);
+        }
         if ($order->isPort()) {
             $meta += [
                 'vesselName' => $data['vesselName'] ?? null,

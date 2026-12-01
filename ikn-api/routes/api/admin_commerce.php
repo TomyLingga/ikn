@@ -28,6 +28,9 @@ Route::prefix('admin')
             Route::delete('orders/{order:number}/attachments/{attachment}', [Admin\OrderAttachmentController::class, 'destroy'])->where('attachment', '[0-9]+');
             // Proforma invoice yang bisa diedit admin, nomor tetap + revisi (ASUMSI A-88, kontrak 11.11).
             Route::put('orders/{order:number}/proforma', [Admin\OrderProformaController::class, 'update']);
+            // Data cetakan invoice: nomor PO/kontrak pembeli dan rincian palet & batch (ASUMSI A-113).
+            Route::put('orders/{order:number}/purchase-order', [Admin\OrderDocumentController::class, 'purchaseOrder']);
+            Route::put('orders/{order:number}/packing', [Admin\OrderDocumentController::class, 'packing']);
             // Penawaran ongkir CIF per putaran (ASUMSI A-89, kontrak 11.12).
             Route::post('orders/{order:number}/freight-quotes', [Admin\FreightQuoteController::class, 'store']);
             Route::put('orders/{order:number}/freight-quotes/{quote}/extend', [Admin\FreightQuoteController::class, 'extend'])->where('quote', '[0-9]+');

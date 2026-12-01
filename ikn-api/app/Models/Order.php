@@ -75,6 +75,7 @@ class Order extends Model
         'price_includes_tax' => 'boolean',
         'payment_due_at' => 'datetime',
         'reminder_sent_at' => 'datetime',
+        'po_date' => 'date',
         'paid_at' => 'datetime',
         'shipped_at' => 'datetime',
         'delivered_at' => 'datetime',
@@ -438,20 +439,39 @@ class Order extends Model
             || ($this->shipping_address_snapshot['type'] ?? null) === 'port';
     }
 
-    /** Data kapal/B/L yang dicatat saat shipped on board: { vessel, voyage, blNumber, blDate } atau null. */
+    /**
+     * Data kapal/B/L saat shipped on board (A-88) + rincian palet & batch (A-113): { vessel, voyage, blNumber, blDate,
+     * pallets[], marks, containerNo, sealNo } atau null bila semuanya kosong.
+     */
     public function shipmentDetails(): ?array
     {
         $details = $this->shipment_details;
         if (! is_array($details) || $details === []) {
             return null;
         }
-
-        return [
+        $out = [
             'vessel' => $details['vessel'] ?? null,
             'voyage' => $details['voyage'] ?? null,
             'blNumber' => $details['blNumber'] ?? null,
             'blDate' => $details['blDate'] ?? null,
+            'pallets' => array_values(array_filter((array) ($details['pallets'] ?? []), 'is_array')),
+            'marks' => $details['marks'] ?? null,
+            'containerNo' => $details['containerNo'] ?? null,
+            'sealNo' => $details['sealNo'] ?? null,
         ];
+        foreach ($out as $value) {
+            if ($value !== null && $value !== '' && $value !== []) {
+                return $out;
+            }
+        }
+
+        return null;
+    }
+
+    /** Rincian palet & batch boleh diisi/diubah admin setelah barang dikirim (ASUMSI A-113). */
+    public function canEditPacking(): bool
+    {
+        return in_array($this->status, [self::STATUS_SHIPPED, self::STATUS_DELIVERED, self::STATUS_COMPLETED], true);
     }
 
     // ---- Penawaran ongkir CIF (ASUMSI A-89) ----
@@ -520,10 +540,14 @@ class Order extends Model
         return $this->isAwaitingFreight();
     }
 
-    /** Proforma boleh dibuat/diubah selama order tidak dibatalkan atau kedaluwarsa (FE memutuskan kapan menampilkannya). */
+    /**
+     * Proforma hanya untuk order ekspor (USD; nomornya memakai seri invoice ekspor, A-113) dan selama order tidak
+     * dibatalkan atau kedaluwarsa.
+     */
     public function canEditProforma(): bool
     {
-        return ! in_array($this->status, [self::STATUS_CANCELLED, self::STATUS_EXPIRED], true);
+        return $this->currencyCode() === 'USD'
+            && ! in_array($this->status, [self::STATUS_CANCELLED, self::STATUS_EXPIRED], true);
     }
 
     /** Ulasan hanya order completed, satu per produk per order (ASUMSI A-13). */

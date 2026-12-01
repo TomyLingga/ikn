@@ -87,7 +87,7 @@ class PaymentProofTest extends TestCase
         $accept->assertJsonPath('data.payment.status', 'paid')
             ->assertJsonPath('data.payment.verifiedBy.id', $paymentsAdmin->id)
             ->assertJsonPath('data.order.status', 'paid');
-        $this->assertMatchesRegularExpression('#^PMS/X/INV/RA/1/(I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)/\d{4}$#', $accept->json('data.order.invoiceNumber'));
+        $this->assertMatchesRegularExpression('#^PMS/X/INV/RA/001/(I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)/\d{4}$#', $accept->json('data.order.invoiceNumber'));
         $this->assertNotNull($accept->json('data.order.paidAt'));
         $order->refresh();
         $this->assertSame('paid', $order->payment_status);

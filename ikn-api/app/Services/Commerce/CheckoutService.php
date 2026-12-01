@@ -51,7 +51,7 @@ class CheckoutService
     }
 
     /**
-     * @param  array  $payload  items[] (diabaikan bila rfqOfferId diisi), rfqOfferId?, deliveryTermCode?, paymentTermCode?, addressId?, shippingRateId?, paymentMethodCode, bankAccountId?, voucherCode?, note?, destinationPort?
+     * @param  array  $payload  items[] (diabaikan bila rfqOfferId diisi), rfqOfferId?, deliveryTermCode?, paymentTermCode?, addressId?, shippingRateId?, paymentMethodCode, bankAccountId?, voucherCode?, note?, poNumber?, poDate?, destinationPort?
      *                          (alamat + tarif wajib hanya untuk term bertarif zona, ASUMSI A-85; paymentTermCode wajib untuk customer ekspor, A-87;
      *                          destinationPort {name, country, countryCode, lat, lng} wajib untuk term CIF, A-89)
      *
@@ -191,6 +191,7 @@ class CheckoutService
             'tax_rate' => $quote->taxRate,
             'voucher_code' => $quote->voucher?->code,
             'note' => isset($payload['note']) && trim((string) $payload['note']) !== '' ? trim((string) $payload['note']) : null,
+        ] + OrderDocumentService::purchaseOrderAttributes($payload) + [
             'payment_due_at' => $quoted ? null : $now->copy()->addHours($dueHours),
             'idempotency_key' => $key,
             'rfq_offer_id' => $offer?->id,
@@ -207,6 +208,7 @@ class CheckoutService
                     'id' => $product->id,
                     'slug' => $product->slug,
                     'code' => $product->code,
+                    'hsCode' => $product->hs_code, // HS code untuk dokumen ekspor (ASUMSI A-113)
                     'name' => $product->name,
                     'unit' => $product->unit,
                     'image' => $product->primaryImageUrl(),

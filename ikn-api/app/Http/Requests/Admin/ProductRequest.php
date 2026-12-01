@@ -58,6 +58,8 @@ class ProductRequest extends FormRequest
             'slug' => ['nullable', 'string', 'max:160', Rule::unique('products', 'slug')->ignore($product?->id)],
             'code' => ['required', 'string', 'max:64', Rule::unique('products', 'code')->ignore($product?->id)],
             'categoryId' => ['required', 'integer', 'exists:categories,id'],
+            // HS code (ASUMSI A-113), opsional, dicetak di dokumen ekspor: angka dengan titik/spasi, mis. 39139090 atau 3913.90.90.
+            'hsCode' => ['nullable', 'string', 'max:20', 'regex:/^[0-9][0-9. ]*$/'],
             // Pabrik asal (ASUMSI A-90): null = pabrik bawaan (urutan pertama); tidak dikirim = nilai lama.
             'factoryLocationId' => ['nullable', 'integer', 'exists:factory_locations,id'],
             'kind' => ['nullable', 'string', 'max:120'],

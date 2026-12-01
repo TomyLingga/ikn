@@ -285,8 +285,32 @@ export interface Category {
   sortOrder: number;
   isActive: boolean;
   productCount: number;
-  /** Prefix nomor invoice kategori (ASUMSI A-102, wajib sejak 2026-11-30), hanya dari API admin; null = kategori lama belum diisi. */
-  invoicePrefix?: string | null;
+  /**
+   * Dokumen invoice per kategori (ASUMSI A-113), hanya dari API admin: pola nomor invoice lokal, invoice ekspor, dan
+   * proforma ekspor (token {urut} {romawi} {bulan} {tahun}), format invoice lokal, penanda tangan, kop/kaki gambar.
+   */
+  invoiceNumberLocal?: string | null;
+  invoiceNumberExport?: string | null;
+  proformaNumberExport?: string | null;
+  invoiceStyle?: InvoiceStyle;
+  invoiceSignerName?: string | null;
+  invoiceSignerTitle?: string | null;
+  invoiceHeaderImage?: MediaSummary | null;
+  invoiceFooterImage?: MediaSummary | null;
+  invoiceShowFooter?: boolean;
+}
+
+/** Format invoice lokal per kategori (A-113): sp = Surat Pesanan (barang karet), contract = kontrak (Resiprene). */
+export type InvoiceStyle = 'sp' | 'contract';
+
+/** Data cetakan invoice dari kategori order (A-113); gambar null = kop/kaki dari Pengaturan Situs (A-83). */
+export interface InvoiceProfile {
+  style: InvoiceStyle;
+  signerName: string | null;
+  signerTitle: string | null;
+  headerImage: MediaSummary | null;
+  footerImage: MediaSummary | null;
+  showFooter: boolean;
 }
 
 /** Media produk: foto atau video (ASUMSI A-72). `isThumbnail` = foto yang dipilih admin sebagai thumbnail. */
@@ -314,6 +338,8 @@ export interface Product {
   id: number;
   slug: string;
   code: string;
+  /** HS code (A-113), dicetak di dokumen ekspor; null bila belum diisi. */
+  hsCode?: string | null;
   name: I18n;
   category: ProductCategoryRef | null;
   kind: string | null;
@@ -751,6 +777,8 @@ export interface OrderItem {
   productSlug: string;
   name: I18n;
   code: string;
+  /** HS code produk (A-113) untuk dokumen ekspor; null bila belum diisi. */
+  hsCode?: string | null;
   qty: number;
   unit: string;
   currency?: Currency;
@@ -936,9 +964,26 @@ export interface OrderShipmentDetails {
   blNumber: string | null;
   /** YYYY-MM-DD */
   blDate: string | null;
+  /** Rincian palet & batch (A-113), diisi admin saat dikirim; [] bila kosong. */
+  pallets?: OrderPallet[];
+  /** Teks MARKS & NOS invoice ekspor (boleh beberapa baris). */
+  marks?: string | null;
+  containerNo?: string | null;
+  sealNo?: string | null;
 }
 
-/** Proforma invoice per order (ASUMSI A-88): nomor `PI/{order}` tetap, `label` menambah " Rev.N" untuk revisi > 1. */
+/** Satu baris palet (A-113): palet atau batch wajib salah satu; berat bersih dalam kg (desimal). */
+export interface OrderPallet {
+  palletNo: string | null;
+  batchNo: string | null;
+  bags: number | null;
+  netWeightKg: number | null;
+}
+
+/**
+ * Proforma invoice per order (ASUMSI A-88): nomor dari pola proforma kategori (A-113; proforma lama `PI/{order}`), tetap
+ * di semua revisi; `label` menambah " Rev.N" untuk revisi > 1.
+ */
 export interface OrderProforma {
   number: string;
   label: string;
@@ -1085,6 +1130,14 @@ export interface Order {
   id?: number;
   number: string;
   invoiceNumber: string | null;
+  /** Nomor PO/kontrak pembeli (A-113): diisi saat checkout, diubah admin. */
+  poNumber?: string | null;
+  /** YYYY-MM-DD */
+  poDate?: string | null;
+  /** Format, penanda tangan, dan kop/kaki cetakan invoice dari kategori order (A-113). */
+  invoiceProfile?: InvoiceProfile;
+  /** Admin boleh mengisi/mengubah rincian palet (shipped/delivered/completed). */
+  canEditPacking?: boolean;
   date: string;
   status: OrderStatusKey;
   paymentStatus: PaymentStatusKey;

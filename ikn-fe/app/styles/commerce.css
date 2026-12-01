@@ -401,6 +401,13 @@
 .co-voucher { display: flex; gap: 8px; }
 .co-voucher input { flex: 1; border: 1px solid var(--line-strong); border-radius: 0; padding: 10px 13px; background: var(--surface); color: var(--ink); font: inherit; font-family: var(--font-mono); text-transform: uppercase; }
 .co-textarea { border: 1px solid var(--line-strong); border-radius: 0; padding: 11px 13px; background: var(--surface); color: var(--ink); font: inherit; }
+/* Nomor PO/kontrak pembeli (A-113), opsional, dicetak di invoice. */
+.co-po { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-top: 16px; }
+.co-po label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.co-po input { border: 1px solid var(--line-strong); border-radius: 0; padding: 10px 13px; background: var(--surface); color: var(--ink); font: inherit; min-width: 0; }
+.co-po input:disabled { opacity: 0.55; }
+.co-po .form-note { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 640px) { .co-po { grid-template-columns: minmax(0, 1fr); } }
 .co-qris { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 18px; padding: 18px; border: 1px dashed var(--line-strong); }
 .co-qris img { background: #fff; padding: 8px; }
 .co-review { display: flex; flex-direction: column; gap: 14px; margin: 0 0 12px; }

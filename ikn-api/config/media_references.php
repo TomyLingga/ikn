@@ -15,6 +15,9 @@ return [
         ['wbs_reports', 'attachment_media_id'],
         // Commerce
         ['categories', 'image_media_id'],
+        // Kop/kaki invoice per kategori (ASUMSI A-113).
+        ['categories', 'invoice_header_media_id'],
+        ['categories', 'invoice_footer_media_id'],
         ['product_images', 'media_id'],
         ['payments', 'proof_media_id'],
         ['order_attachments', 'media_id'],

@@ -174,6 +174,9 @@ export default function CheckoutPage() {
   // Voucher yang ditujukan khusus ke customer ini (GET /customer/vouchers); voucher umum tetap diketik manual.
   const [myVouchers, setMyVouchers] = useState<AssignedVoucher[]>([]);
   const [note, setNote] = useState('');
+  // Nomor PO/kontrak pembeli (A-113), opsional, dicetak di invoice; tanggal hanya dikirim bersama nomornya.
+  const [poNumber, setPoNumber] = useState('');
+  const [poDate, setPoDate] = useState('');
 
   const [quote, setQuote] = useState<QuoteResult | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -369,6 +372,8 @@ export default function CheckoutPage() {
       bankAccountId: needsBank ? bankAccountId : undefined,
       voucherCode: voucherAllowed ? voucherCode || undefined : undefined,
       note: note.trim() || undefined,
+      poNumber: poNumber.trim() || undefined,
+      poDate: poNumber.trim() && poDate ? poDate : undefined,
       destinationPort: needsPort ? destinationPort : undefined,
     };
     const signature = JSON.stringify(body);
@@ -994,6 +999,17 @@ export default function CheckoutPage() {
                         placeholder={isPickup ? t('Rencana jam ambil, nama sopir, nomor kendaraan, dsb.', 'Planned pickup time, driver name, vehicle number, etc.') : t('Jam kirim, instruksi bongkar, dsb.', 'Delivery hours, unloading instructions, etc.')}
                       />
                     </label>
+                    <div className="co-po">
+                      <label>
+                        <span className="label">{t('Nomor PO/kontrak (opsional)', 'PO/contract number (optional)')}</span>
+                        <input value={poNumber} maxLength={64} onChange={(e) => setPoNumber(e.target.value)} placeholder={t('Nomor PO, SP, atau kontrak Anda', 'Your PO, order letter or contract number')} />
+                      </label>
+                      <label>
+                        <span className="label">{t('Tanggal PO/kontrak', 'PO/contract date')}</span>
+                        <input type="date" value={poDate} disabled={!poNumber.trim()} onChange={(e) => setPoDate(e.target.value)} />
+                      </label>
+                      <small className="form-note">{t('Dicetak di invoice sebagai rujukan pesanan Anda.', 'Printed on the invoice as your order reference.')}</small>
+                    </div>
                     <div className="co-nav">
                       {backButton}
                       <button type="button" className="btn btn-solid" disabled={!stepDone.payment} onClick={() => setStep('review')}>
@@ -1085,6 +1101,15 @@ export default function CheckoutPage() {
                       <div>
                         <dt>{t('Catatan', 'Note')}</dt>
                         <dd>{note}</dd>
+                      </div>
+                    )}
+                    {poNumber.trim() && (
+                      <div>
+                        <dt>{t('PO/kontrak', 'PO/contract')}</dt>
+                        <dd>
+                          {poNumber.trim()}
+                          {poDate ? ` · ${formatDate(poDate, lang)}` : ''}
+                        </dd>
                       </div>
                     )}
                   </dl>

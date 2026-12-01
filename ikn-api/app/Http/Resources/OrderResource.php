@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Category;
 use App\Models\DeliveryTerm;
 use App\Models\Order;
+use App\Services\Commerce\CommerceSettings;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -52,6 +54,12 @@ class OrderResource extends JsonResource
             'id' => $order->id,
             'number' => $order->number,
             'invoiceNumber' => $order->invoice_number,
+            // Nomor PO/kontrak pembeli (ASUMSI A-113): diisi customer saat checkout, diubah admin; null bila kosong.
+            'poNumber' => $order->po_number,
+            'poDate' => optional($order->po_date)->toDateString(),
+            // Data cetakan invoice dari kategori order (ASUMSI A-113): format lokal sp|contract, penanda tangan (kategori, lalu
+            // pengaturan checkout), kop/kaki gambar kategori (null = pengaturan situs A-83), dan tampil/tidaknya kaki halaman.
+            'invoiceProfile' => self::invoiceProfile($order),
             // Kategori produk order (ASUMSI A-102): menentukan prefix nomor invoice; null untuk order lama campuran.
             'category' => $order->category ? $order->category->toSummary() : null,
             // Order dari penawaran harga RFQ (ASUMSI A-106): { offerId, round, rfqNumber }; null untuk order keranjang.
@@ -166,6 +174,7 @@ class OrderResource extends JsonResource
             'canCounterFreightQuote' => $order->canCounterFreightQuote(),
             'canQuoteFreight' => $order->canQuoteFreight(),
             'canAddTracking' => $order->canAddTracking(),
+            'canEditPacking' => $order->canEditPacking(),
             'canCancel' => $order->canCancel(),
             'canUploadProof' => $order->canUploadProof(),
             'canChangePayment' => $order->canChangePayment(),
@@ -174,6 +183,24 @@ class OrderResource extends JsonResource
             'canReview' => $order->canReview(),
             'createdAt' => optional($order->created_at)->toApiString(),
             'updatedAt' => optional($order->updated_at)->toApiString(),
+        ];
+    }
+
+    /** Data cetakan invoice per kategori order (ASUMSI A-113); order tanpa kategori = format sp + pengaturan umum. */
+    public static function invoiceProfile(Order $order): array
+    {
+        $category = $order->category;
+        $settings = app(CommerceSettings::class);
+        $ownSigner = $category && trim((string) $category->invoice_signer_name) !== '';
+        $text = fn ($value) => is_string($value) && trim($value) !== '' ? trim($value) : null;
+
+        return [
+            'style' => $category ? $category->invoiceStyle() : Category::INVOICE_STYLE_SP,
+            'signerName' => $ownSigner ? $text($category->invoice_signer_name) : $text($settings->get('invoice_signer_name')),
+            'signerTitle' => $ownSigner ? $text($category->invoice_signer_title) : $text($settings->get('invoice_signer_title')),
+            'headerImage' => $category && $category->invoice_header_media_id ? optional($category->invoiceHeader)->toSummary() : null,
+            'footerImage' => $category && $category->invoice_footer_media_id ? optional($category->invoiceFooter)->toSummary() : null,
+            'showFooter' => $category ? (bool) ($category->invoice_show_footer ?? true) : true,
         ];
     }
 
@@ -193,7 +220,7 @@ class OrderResource extends JsonResource
     public static function eager(): array
     {
         return [
-            'items', 'category', 'reviews', 'histories.actor', 'trackingUpdates.author', 'attachments.media', 'attachments.author', 'proforma.editor', 'freightQuotes.creator',
+            'items.product', 'category.invoiceHeader', 'category.invoiceFooter', 'reviews', 'histories.actor', 'trackingUpdates.author', 'attachments.media', 'attachments.author', 'proforma.editor', 'freightQuotes.creator',
             'payments.paymentMethod', 'payments.bankAccount', 'payments.proof', 'payments.verifier', 'payments.installment', 'installments',
         ];
     }

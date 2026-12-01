@@ -10,6 +10,7 @@ import SessionLoader from '@/components/SessionLoader';
 import AdminModal from '@/components/admin/AdminModal';
 import AcceptPaymentModal from '@/components/admin/AcceptPaymentModal';
 import { AdminCard } from '@/components/admin/AdminPage';
+import PackingEditor, { packingFromOrder, packingIsEmpty, packingPayload, type PackingForm } from '@/components/admin/PackingEditor';
 import { useLang } from '@/components/LanguageProvider';
 import {
   DEFAULT_FREIGHT_LINE_LABELS,
@@ -127,6 +128,16 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
   const [blNumber, setBlNumber] = useState('');
   const [blDate, setBlDate] = useState('');
   const [pf, setPf] = useState<ProformaForm>(EMPTY_PROFORMA);
+  // Data cetakan invoice (ASUMSI A-113): rincian palet & batch (modal kirim + kartu Dokumen invoice) dan nomor PO/kontrak.
+  const [shipPacking, setShipPacking] = useState<PackingForm>(() => packingFromOrder(null));
+  const [packing, setPacking] = useState<PackingForm>(() => packingFromOrder(null));
+  const [packingErrors, setPackingErrors] = useState<Record<string, string[]>>({});
+  const [packingBusy, setPackingBusy] = useState(false);
+  const [poNumber, setPoNumber] = useState('');
+  const [poDate, setPoDate] = useState('');
+  const [poBusy, setPoBusy] = useState(false);
+  const [docNotice, setDocNotice] = useState('');
+  const [docError, setDocError] = useState('');
   const [pfErrors, setPfErrors] = useState<Partial<Record<keyof ProformaPayload, string>>>({});
   // Penawaran ongkir CIF (ASUMSI A-89): editor baris + masa berlaku + catatan; `freightValidDays` dari pengaturan commerce.
   const [fqLines, setFqLines] = useState<FreightLineForm[]>([]);
@@ -186,6 +197,48 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     void refresh();
   }, [refresh]);
 
+  // Kartu Dokumen invoice mengikuti data order terbaru setelah dimuat ulang.
+  useEffect(() => {
+    if (!order) return;
+    setPoNumber(order.poNumber ?? '');
+    setPoDate(order.poDate ?? '');
+    setPacking(packingFromOrder(order));
+    setPackingErrors({});
+  }, [order]);
+
+  async function savePurchaseOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (poBusy) return;
+    setPoBusy(true);
+    setDocError('');
+    setDocNotice('');
+    try {
+      setOrder(await api<Order>(`${orderPath}/purchase-order`, { method: 'PUT', body: { poNumber: poNumber.trim() || null, poDate: poNumber.trim() && poDate ? poDate : null } }));
+      setDocNotice(t('Nomor PO/kontrak disimpan.', 'PO/contract number saved.'));
+    } catch (err) {
+      setDocError(actionErrorText(err, lang));
+    } finally {
+      setPoBusy(false);
+    }
+  }
+
+  async function savePacking() {
+    if (packingBusy) return;
+    setPackingBusy(true);
+    setDocError('');
+    setDocNotice('');
+    setPackingErrors({});
+    try {
+      setOrder(await api<Order>(`${orderPath}/packing`, { method: 'PUT', body: packingPayload(packing) }));
+      setDocNotice(t('Rincian palet & batch disimpan.', 'Pallet & batch details saved.'));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 422) setPackingErrors(err.errors);
+      setDocError(actionErrorText(err, lang));
+    } finally {
+      setPackingBusy(false);
+    }
+  }
+
   function openModal(next: Modal) {
     setReason('');
     setCourier(order?.courier || '');
@@ -195,6 +248,8 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     setVoyage(order?.shipmentDetails?.voyage || order?.proforma?.voyage || '');
     setBlNumber(order?.shipmentDetails?.blNumber || '');
     setBlDate(order?.shipmentDetails?.blDate || '');
+    setShipPacking(packingFromOrder(order));
+    setPackingErrors({});
     setNote('');
     setDueMode('hours');
     setExtendHours('24');
@@ -436,8 +491,11 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
         : port
           ? { vesselName: vesselName.trim(), voyage: voyage.trim() || null, blNumber: blNumber.trim(), blDate: blDate || null }
           : { courier: courier.trim(), trackingNumber: trackingNumber.trim() };
-      await api(`${orderPath}/status`, { method: 'POST', body: { status: 'shipped', ...shipping, note: note.trim() || null } });
+      // Rincian palet & batch (A-113) hanya dikirim bila diisi.
+      const pallets = packingIsEmpty(shipPacking) ? {} : packingPayload(shipPacking);
+      await api(`${orderPath}/status`, { method: 'POST', body: { status: 'shipped', ...shipping, ...pallets, note: note.trim() || null } });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 422) setPackingErrors(err.errors);
       setActionError(actionErrorText(err, lang));
       setBusy(false);
       return;
@@ -931,7 +989,7 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
                   {t('Pelabuhan tujuan', 'Destination port')}: {[order.destinationPort.name, order.destinationPort.country].filter(Boolean).join(', ')}
                 </>
               )}
-              {order.shipmentDetails && (
+              {order.shipmentDetails?.vessel && (
                 <>
                   <br />
                   <br />
@@ -1445,13 +1503,56 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
         </div>
       )}
 
+      <div style={{ marginTop: 20 }}>
+        <AdminCard
+          title={t('Dokumen invoice', 'Invoice documents')}
+          desc={t('Data tambahan yang dicetak di invoice dan proforma. Perubahan tercatat di audit log.', 'Extra data printed on the invoice and proforma. Changes are recorded in the audit log.')}
+        >
+          {docNotice && <p className="admin-toast" role="status">{docNotice}</p>}
+          {docError && <p className="admin-form-error" role="alert">{docError}</p>}
+          <form className="admin-form inv-doc-po" onSubmit={(e) => void savePurchaseOrder(e)}>
+            <div className="admin-form-row">
+              <label>
+                <span className="field-label">{t('Nomor PO/kontrak', 'PO/contract number')}</span>
+                <input value={poNumber} maxLength={64} onChange={(e) => setPoNumber(e.target.value)} placeholder="4300084204" />
+              </label>
+              <label>
+                <span className="field-label">{t('Tanggal PO/kontrak', 'PO/contract date')}</span>
+                <input type="date" value={poDate} disabled={!poNumber.trim()} onChange={(e) => setPoDate(e.target.value)} />
+              </label>
+            </div>
+            <div className="admin-modal-actions">
+              <button type="submit" className="btn btn-line btn-sm" disabled={poBusy || (poNumber.trim() === (order.poNumber ?? '') && (poNumber.trim() ? poDate : '') === (order.poDate ?? ''))}>
+                {poBusy ? t('Menyimpan...', 'Saving...') : t('Simpan PO/kontrak', 'Save PO/contract')}
+              </button>
+            </div>
+          </form>
+          <hr className={styles.divider} />
+          <h3 className="inv-doc-title">{t('Rincian palet & batch', 'Pallet & batch details')}</h3>
+          {order.canEditPacking ? (
+            <div className="admin-form">
+              <PackingEditor value={packing} onChange={setPacking} exportFields={port || order.currency === 'USD'} errors={packingErrors} />
+              <div className="admin-modal-actions">
+                <button type="button" className="btn btn-line btn-sm" disabled={packingBusy} onClick={() => void savePacking()}>
+                  {packingBusy ? t('Menyimpan...', 'Saving...') : t('Simpan rincian palet', 'Save pallet details')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="muted">
+              {t('Bisa diisi saat menandai pesanan dikirim, atau di sini setelah pesanan dikirim.', 'Can be filled in when marking the order as shipped, or here once it has been shipped.')}
+            </p>
+          )}
+        </AdminCard>
+      </div>
+
       {showProforma && (
         <div style={{ marginTop: 20 }}>
           <AdminCard
             title={t('Proforma invoice', 'Proforma invoice')}
             desc={t(
-              `Dokumen penawaran untuk customer ekspor dengan nomor tetap PI/${order.number}. Setiap simpan menjadi revisi baru dan customer menerima email serta notifikasi.`,
-              `Quotation document for the export customer with the fixed number PI/${order.number}. Every save becomes a new revision and the customer is emailed and notified.`,
+              `Dokumen penawaran untuk customer ekspor. Nomornya dari pola proforma kategori produk dan memakai nomor urut yang sama dengan invoice ekspornya. Setiap simpan menjadi revisi baru dan customer menerima email serta notifikasi.`,
+              `Quotation document for the export customer. Its number follows the product category's proforma pattern and shares the sequence with the export invoice. Every save becomes a new revision and the customer is emailed and notified.`,
             )}
           >
             {order.proforma ? (
@@ -1620,7 +1721,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
         <AdminModal
           title={pickup ? t('Tandai siap diambil', 'Mark as ready for pickup') : port ? t('Tandai dimuat ke kapal', 'Mark as shipped on board') : t('Tandai dikirim', 'Mark as shipped')}
           onClose={() => setModal(null)}
-          small
         >
           <form className="admin-form" onSubmit={(e) => void submitShip(e)}>
             {pickup ? (
@@ -1671,6 +1771,13 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
                 </label>
               </>
             )}
+            <details className="pk-details" open={!packingIsEmpty(shipPacking)}>
+              <summary>{t('Rincian palet & batch untuk invoice (opsional)', 'Pallet & batch details for the invoice (optional)')}</summary>
+              <p className="admin-field-hint">
+                {t('Dicetak di invoice Resiprene menggantikan baris barang biasa. Bisa diisi atau diubah lagi dari kartu Dokumen invoice.', 'Printed on Resiprene invoices instead of the plain item rows. Can be filled in or changed later from the Invoice documents card.')}
+              </p>
+              <PackingEditor value={shipPacking} onChange={setShipPacking} exportFields={port} errors={packingErrors} />
+            </details>
             <label>
               <span className="field-label">{t('Catatan (opsional)', 'Note (optional)')}</span>
               <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -1721,8 +1828,8 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
                     `Saved as ${order.proforma.number} Rev.${order.proforma.revision + 1}; the number stays the same. The customer is emailed and notified about the revision.`,
                   )
                 : t(
-                    `Nomor PI/${order.number} tetap untuk semua revisi. Isian yang dikosongkan diisi otomatis dari cara serah terima dan syarat pembayaran order.`,
-                    `The number PI/${order.number} stays the same for every revision. Empty fields are filled automatically from the order's delivery term and payment terms.`,
+                    `Nomor proforma tetap untuk semua revisi. Isian yang dikosongkan diisi otomatis dari cara serah terima dan syarat pembayaran order.`,
+                    `The proforma number stays the same for every revision. Empty fields are filled automatically from the order's delivery term and payment terms.`,
                   )}
             </p>
             <div className="admin-form-row">
