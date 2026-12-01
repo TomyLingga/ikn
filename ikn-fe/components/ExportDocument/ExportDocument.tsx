@@ -1,5 +1,6 @@
 'use client';
 
+import { Fragment } from 'react';
 import Image from 'next/image';
 import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
@@ -31,6 +32,14 @@ export interface ExportDocumentProps extends ExportDocumentBaseProps {
 const upper = (value: string | null | undefined) => (value || '').toUpperCase();
 
 /** "1000 KGS" seperti dokumen klien; satuan lain apa adanya (PCS, SET). */
+/** Nomor dokumen panjang hanya boleh patah sesudah "/" (bukan di tengah angka). */
+const breakAtSlash = (value: string) =>
+  value.split('/').map((part, index, parts) => (
+    <Fragment key={index}>
+      {part}
+      {index < parts.length - 1 && (<>/<wbr /></>)}
+    </Fragment>
+  ));
 const unitPlural = (unit: string | null | undefined) => ((unit || '').toLowerCase() === 'kg' ? 'KGS' : upper(unit));
 
 /** "BELAWAN, INDONESIA": pelabuhan muat selalu di Indonesia (pabrik IKN). */
@@ -251,13 +260,13 @@ export default function ExportDocument({ number, site, config, order: preloaded,
                 <td className={styles.refs}>
                   <dl className={styles.kv}>
                     <dt>Invoice No.</dt>
-                    <dd>{docNumber}</dd>
+                    <dd>{breakAtSlash(docNumber)}</dd>
                     <dt>{isProforma ? 'Purchase Order No.' : 'Purchase Order'}</dt>
                     <dd>{po}</dd>
                     {!isProforma && (
                       <>
                         <dt>As Per Proforma Invoice No.</dt>
-                        <dd>{proforma ? proforma.number : ''}</dd>
+                        <dd>{proforma ? breakAtSlash(proforma.number) : ''}</dd>
                       </>
                     )}
                     <dt className={styles.spaced}>DATE</dt>

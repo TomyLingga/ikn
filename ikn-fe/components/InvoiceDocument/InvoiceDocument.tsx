@@ -91,7 +91,7 @@ export default function InvoiceDocument({ number, site, config, order: preloaded
   // Rujukan pesanan: nomor PO/SP/kontrak pembeli (A-113), atau nomor pesanan bila pembeli tidak mengisinya.
   const reference = order.poNumber
     ? contract
-      ? { lead: `Sesuai Kontrak No.${order.poNumber}`, date: order.poDate ? `Tanggal ${longDateId(order.poDate)}` : '' }
+      ? { lead: `Sesuai Kontrak No. ${order.poNumber}`, date: order.poDate ? `Tanggal ${longDateId(order.poDate)}` : '' }
       : { lead: `Sesuai SP No. ${order.poNumber}${order.poDate ? ` Tgl. ${shortDateId(order.poDate)}` : ''}`, date: '' }
     : contract
       ? { lead: `Sesuai Pesanan No. ${order.number}`, date: `Tanggal ${longDateId(order.date)}` }

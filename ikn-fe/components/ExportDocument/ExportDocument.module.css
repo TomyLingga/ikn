@@ -65,6 +65,9 @@
 .headGrid > tbody > tr > td:first-child { width: 52%; }
 .refs { font-size: 8.3pt; }
 .refs dd { overflow-wrap: anywhere; }
+/* Label panjang boleh dua baris agar nomor dokumen tetap satu baris di sel kanan kepala. */
+.refs .kv { grid-template-columns: fit-content(34mm) minmax(0, 1fr); }
+.refs .kv dt { white-space: normal; }
 .headGrid > tbody > tr > td { padding-top: 3px; padding-bottom: 3px; }
 
 .cMarks { width: 20%; }
@@ -89,7 +92,7 @@
   overflow-wrap: anywhere;
 }
 
-.kv dd::before { content: ': '; }
+.kv dd::before { content: ':\00a0'; }
 
 .spaced { letter-spacing: 0.35em; }
 

@@ -361,6 +361,8 @@
 
 .minus { color: var(--ok); }
 .soft dd { color: var(--ink-soft); }
+/* Teks syarat bayar bisa panjang: boleh dilipat, rata kanan seperti angka di atasnya. */
+.soft dd { white-space: normal; min-width: 0; text-align: right; }
 
 .grand {
   margin-top: 4px;

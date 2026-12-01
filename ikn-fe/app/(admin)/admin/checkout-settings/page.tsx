@@ -222,8 +222,9 @@ export default function AdminCheckoutSettings() {
                 <a href="/admin/site-settings">{t('Pengaturan Situs → Kop & kaki invoice', 'Site Settings → Invoice letterhead')}</a>.
               </p>
               <p className="admin-field-hint">
-                {t('Awalan nomor invoice diatur per kategori di', 'The invoice number prefix is set per category in')}{' '}
-                <a href="/admin/product-categories">{t('Kategori Produk', 'Product Categories')}</a>.
+                {t('Pola nomor invoice dan proforma, format, penanda tangan, dan kop per kategori diatur di', 'Invoice and proforma number patterns, layout, signatory and letterhead per category are set in')}{' '}
+                <a href="/admin/product-categories">{t('Kategori Produk', 'Product Categories')}</a>.{' '}
+                {t('Penanda tangan di bawah ini dipakai bila kategori tidak mengisinya.', 'The signatory below is used when the category leaves it empty.')}
               </p>
               <div className="admin-form-row">
                 <label>
