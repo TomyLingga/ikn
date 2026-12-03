@@ -16,6 +16,7 @@ import type { Currency } from '@/lib/types';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 interface FeeForm {
   name: I18n;
@@ -66,7 +67,6 @@ export default function AdminAdditionalFees() {
   const [rows, setRows] = useState<FeeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [audience, setAudience] = useState<'' | Audience>('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<FeeRow | null>(null);
@@ -90,12 +90,6 @@ export default function AdminAdditionalFees() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function openForm(row: FeeRow | null) {
     setEditing(row);
     setForm(row ? formFromRow(row) : emptyFee(rows.length));
@@ -109,12 +103,14 @@ export default function AdminAdditionalFees() {
     if (saving) return;
     if (form.audience === 'customers' && form.customers.length === 0) {
       setFormError(t('Pilih minimal satu customer, atau ubah sasaran menjadi semua customer.', 'Pick at least one customer, or switch the audience to all customers.'));
+      toastWarn(t('Customer sasaran belum dipilih', 'No target customer selected'));
       return;
     }
     const amount = toMinorInput(form.amount, form.currency);
     if (amount == null || amount < 0) {
       setFormError('');
       setFormErrors({ amount: [t(`Isi nominal ${form.currency} yang valid (0 atau lebih).`, `Enter a valid ${form.currency} amount (0 or more).`)] });
+      toastWarn(t('Nominal belum valid', 'Amount is not valid'));
       return;
     }
     setSaving(true);
@@ -126,40 +122,35 @@ export default function AdminAdditionalFees() {
       } else {
         await api('/admin/fees', { method: 'POST', body: payload(form) });
       }
+      toastOk(editing ? t('Biaya diperbarui', 'Fee updated') : t('Biaya ditambahkan', 'Fee added'), tr(form.name, lang));
       await refresh();
-      setNotice(editing ? t('Biaya diperbarui.', 'Fee updated.') : t('Biaya ditambahkan.', 'Fee added.'));
       setFormOpen(false);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleActive(row: FeeRow) {
-    setError('');
     try {
       await api(`/admin/fees/${row.id}`, { method: 'PUT', body: payload({ ...formFromRow(row), isActive: !row.isActive }) });
+      toastOk(row.isActive ? t('Biaya dinonaktifkan', 'Fee deactivated') : t('Biaya diaktifkan', 'Fee activated'), tr(row.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: FeeRow) {
     if (!await confirmDialog(t(`Hapus biaya "${tr(row.name, lang)}"? Order yang sudah dibuat tidak berubah.`, `Delete fee "${tr(row.name, lang)}"? Existing orders are not changed.`))) return;
-    setError('');
     try {
       await api(`/admin/fees/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Biaya dihapus', 'Fee deleted'), tr(row.name, lang));
       await refresh();
-      setNotice(t('Biaya dihapus.', 'Fee deleted.'));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -224,11 +215,6 @@ export default function AdminAdditionalFees() {
         action={{ label: t('Tambah biaya', 'Add fee'), icon: 'plus', onClick: () => openForm(null) }}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <div className="admin-toolbar">

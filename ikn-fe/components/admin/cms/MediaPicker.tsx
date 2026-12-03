@@ -14,6 +14,7 @@ import { frameSummary } from '@/lib/media-frame';
 import Pager from './Pager';
 import { mediaId, mediaSummary, type MediaValue } from './schema';
 import { FileLink } from '@/components/FileViewer';
+import { toastError, toastOk } from '@/components/Toast';
 
 export type MediaKind = 'image' | 'document' | 'video' | 'visual';
 
@@ -58,7 +59,6 @@ export default function MediaPicker({
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const [localError, setLocalError] = useState('');
   const [urlOpen, setUrlOpen] = useState(false);
   const [frameOpen, setFrameOpen] = useState(false);
   const id = mediaId(value);
@@ -67,11 +67,12 @@ export default function MediaPicker({
 
   async function handleFile(file: File) {
     setUploading(true);
-    setLocalError('');
     try {
-      onChange(await uploadMedia(file, collection));
+      const media = await uploadMedia(file, collection);
+      toastOk(t('Berkas diunggah', 'File uploaded'), media.originalName);
+      onChange(media);
     } catch (err) {
-      setLocalError(errorMessage(err));
+      toastError(err);
     } finally {
       setUploading(false);
     }
@@ -109,8 +110,6 @@ export default function MediaPicker({
       </div>
     );
   }
-
-  const shownError = error || localError;
 
   return (
     <div className="cms-field">
@@ -164,7 +163,7 @@ export default function MediaPicker({
             )}
           </div>
           {frame && <small className="frame-badge">{t('Bingkai', 'Framing')}: {frameSummary(frame, lang)}</small>}
-          {shownError && <small className="cms-field-error">{shownError}</small>}
+          {error && <small className="cms-field-error">{error}</small>}
         </div>
       </div>
       {frameOpen && summary && onFrameChange && (

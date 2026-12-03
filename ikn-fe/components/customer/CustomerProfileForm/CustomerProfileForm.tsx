@@ -7,6 +7,7 @@ import StatusBadge from '@/components/StatusBadge';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { accountStatusLabels } from '@/lib/commerce';
 import { formatDateTime } from '@/lib/format';
 import PasswordChecklist from '@/components/PasswordChecklist';
@@ -27,8 +28,6 @@ export default function CustomerProfileForm() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Ganti password (PUT /customer/profile/password: currentPassword, password, passwordConfirmation).
@@ -36,8 +35,6 @@ export default function CustomerProfileForm() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordSaved, setPasswordSaved] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -65,11 +62,10 @@ export default function CustomerProfileForm() {
     event.preventDefault();
     if (phone.trim() && !isPhone(phone)) {
       setErrors({ phone: validationText.phone[lang] });
+      toastWarn(validationText.phone[lang]);
       return;
     }
     setSaving(true);
-    setSaved(false);
-    setSaveError(null);
     setErrors({});
     try {
       const updated = await api<CustomerProfile>('/customer/profile', {
@@ -79,12 +75,11 @@ export default function CustomerProfileForm() {
       setProfile(updated);
       setName(updated.name || '');
       setPhone(updated.phone || '');
-      setSaved(true);
+      toastOk(t('Profil disimpan', 'Profile saved'));
       void refresh();
-      window.setTimeout(() => setSaved(false), 2500);
     } catch (err) {
       setErrors(fieldErrors(err));
-      setSaveError(errorMessage(err));
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -92,15 +87,13 @@ export default function CustomerProfileForm() {
 
   async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setPasswordSaved(false);
-    setPasswordError(null);
     setPasswordErrors({});
     if (!isStrongPassword(newPassword)) {
-      setPasswordError(validationText.password[lang]);
+      toastWarn(validationText.password[lang]);
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError(t('Konfirmasi kata sandi baru belum sama.', 'New password confirmation does not match.'));
+      toastWarn(t('Konfirmasi kata sandi baru belum sama', 'New password confirmation does not match'));
       return;
     }
     setPasswordSaving(true);
@@ -112,11 +105,10 @@ export default function CustomerProfileForm() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setPasswordSaved(true);
-      window.setTimeout(() => setPasswordSaved(false), 2500);
+      toastOk(t('Kata sandi diganti', 'Password changed'));
     } catch (err) {
       setPasswordErrors(fieldErrors(err));
-      setPasswordError(errorMessage(err));
+      toastError(err);
     } finally {
       setPasswordSaving(false);
     }
@@ -161,9 +153,8 @@ export default function CustomerProfileForm() {
             <small className="form-note">{profile.emailVerifiedAt ? `${t('Terverifikasi', 'Verified')} ${formatDateTime(profile.emailVerifiedAt, lang)}` : t('Belum terverifikasi', 'Not verified')}</small>
           </label>
         </div>
-        {saveError && <p className="form-error" role="alert">{saveError}</p>}
         <button type="submit" className="btn btn-solid" disabled={saving}>
-          {saving ? t('Menyimpan…', 'Saving…') : saved ? <>{t('Tersimpan', 'Saved')} <Icon name="check" /></> : <>{t('Simpan perubahan', 'Save changes')} <Icon name="arrow" /></>}
+          {saving ? t('Menyimpan…', 'Saving…') : <>{t('Simpan perubahan', 'Save changes')} <Icon name="arrow" /></>}
         </button>
       </form>
 
@@ -196,9 +187,8 @@ export default function CustomerProfileForm() {
             )}
           </label>
         </div>
-        {passwordError && <p className="form-error" role="alert">{passwordError}</p>}
         <button type="submit" className="btn btn-solid" disabled={passwordSaving}>
-          {passwordSaving ? t('Menyimpan…', 'Saving…') : passwordSaved ? <>{t('Kata sandi diganti', 'Password changed')} <Icon name="check" /></> : <>{t('Ganti kata sandi', 'Change password')} <Icon name="arrow" /></>}
+          {passwordSaving ? t('Menyimpan…', 'Saving…') : <>{t('Ganti kata sandi', 'Change password')} <Icon name="arrow" /></>}
         </button>
       </form>
     </div>

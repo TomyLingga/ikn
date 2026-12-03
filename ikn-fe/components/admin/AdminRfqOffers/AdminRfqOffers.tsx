@@ -11,10 +11,10 @@ import NumberInput from '@/components/NumberInput';
 import { OfferLinesTable } from '@/components/RfqOfferPanel';
 import Select from '@/components/Select';
 import StatusBadge from '@/components/StatusBadge';
-import { toast } from '@/components/Toast';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { AdminCard } from '@/components/admin/AdminPage';
 import { useLang } from '@/components/LanguageProvider';
-import { api, apiPaged, errorMessage, fieldErrors } from '@/lib/api';
+import { api, apiPaged, fieldErrors } from '@/lib/api';
 import type { AdminProduct } from '@/lib/admin';
 import { refreshAdminBadges } from '@/lib/admin';
 import { tr, type I18n } from '@/lib/cms';
@@ -59,7 +59,6 @@ export default function AdminRfqOffers({ request, onChange }: { request: Request
   const [note, setNote] = useState('');
   const [extendUntil, setExtendUntil] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -101,7 +100,6 @@ export default function AdminRfqOffers({ request, onChange }: { request: Request
     setValidUntil(addDays(validDays));
     setNote('');
     setErrors({});
-    setError('');
     setEditing(true);
   }
 
@@ -123,17 +121,16 @@ export default function AdminRfqOffers({ request, onChange }: { request: Request
 
   async function call(path: string, method: 'POST' | 'PUT', body: Record<string, unknown>, success: string) {
     setBusy(true);
-    setError('');
     setErrors({});
     try {
       const updated = await api<RequestDetail>(path, { method, body });
       onChange(updated);
       refreshAdminBadges();
-      toast({ title: success, body: request.number, tone: 'success' });
+      toastOk(success, request.number);
       return true;
     } catch (err) {
       setErrors(fieldErrors(err));
-      setError(errorMessage(err)); // termasuk 422 MIXED_CATEGORIES (pesan menyebut kategorinya)
+      toastError(err); // termasuk 422 MIXED_CATEGORIES (pesan menyebut kategorinya)
       return false;
     } finally {
       setBusy(false);
@@ -180,6 +177,7 @@ export default function AdminRfqOffers({ request, onChange }: { request: Request
   async function extend(offer: RfqOffer) {
     if (!extendUntil) {
       setErrors({ validUntil: t('Isi tanggal berlaku baru.', 'Enter the new validity date.') });
+      toastWarn(t('Isi tanggal berlaku baru', 'Enter the new validity date'));
       return;
     }
     await call(`${base}/${offer.id}/extend`, 'PUT', { validUntil: extendUntil }, t('Masa berlaku diperpanjang', 'Validity extended'));
@@ -341,7 +339,6 @@ export default function AdminRfqOffers({ request, onChange }: { request: Request
             <span className="field-label">{t('Catatan untuk pemohon', 'Note to the requester')}</span>
             <textarea rows={3} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           </label>
-          {error && <p className="form-error" role="alert">{error}</p>}
           <div className="admin-modal-actions">
             <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => setEditing(false)}>
               {t('Batal', 'Cancel')}
@@ -352,8 +349,6 @@ export default function AdminRfqOffers({ request, onChange }: { request: Request
           </div>
         </div>
       )}
-
-      {error && !editing && <p className="form-error" role="alert">{error}</p>}
 
       {offers.length > 1 && (
         <details className={styles.history}>

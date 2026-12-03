@@ -6,7 +6,7 @@ import Spinner from '@/components/Spinner';
 import AdminModal from '@/components/admin/AdminModal';
 import { I18nInput, ListField, MediaPicker, firstError, mediaId, mediaSummary, toMediaRef, type FieldErrors, type MediaValue } from '@/components/admin/cms';
 import { useLang } from '@/components/LanguageProvider';
-import { api, ApiError, errorMessage } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { emptyI18n, tr, type I18n } from '@/lib/cms';
 import {
   fromDateTimeLocal,
@@ -22,6 +22,7 @@ import { fromMinorInput, isExponentInput, toMinorInput } from '@/lib/format';
 import type { Category, PriceMode } from '@/lib/types';
 import Select from '@/components/Select';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 interface ProductFormState {
   code: string;
@@ -200,7 +201,6 @@ export default function ProductForm({ product, categories, onClose, onSaved }: P
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
   const [form, setForm] = useState<ProductFormState>(() => (product ? formFromProduct(product) : emptyForm(String(categories[0]?.id ?? ''))));
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // Lokasi pabrik (ASUMSI A-90): null = sedang dimuat; gagal (mis. tanpa modul shipping) = field tidak dikirim.
   const [factories, setFactories] = useState<AdminFactoryLocation[] | null>(null);
@@ -241,12 +241,11 @@ export default function ProductForm({ product, categories, onClose, onSaved }: P
     if (saving) return;
     const usdError = priceUsdError();
     if (usdError) {
-      setError('');
       setErrors({ priceUsd: [usdError] });
+      toastWarn(t('Periksa harga USD', 'Check the USD price'), usdError);
       return;
     }
     setSaving(true);
-    setError('');
     setErrors({});
     try {
       const body = toPayload(form, product);
@@ -254,14 +253,11 @@ export default function ProductForm({ product, categories, onClose, onSaved }: P
       const saved = product
         ? await api<AdminProduct>(`/admin/products/${product.id}`, { method: 'PUT', body })
         : await api<AdminProduct>('/admin/products', { method: 'POST', body });
+      toastOk(product ? t('Perubahan produk disimpan', 'Product changes saved') : t('Produk ditambahkan', 'Product added'), tr(saved.name, lang));
       onSaved(saved, !product);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setErrors(err.errors);
-        setError(err.message);
-      } else {
-        setError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -294,12 +290,6 @@ export default function ProductForm({ product, categories, onClose, onSaved }: P
   return (
     <AdminModal title={product ? `${t('Edit produk', 'Edit product')}: ${tr(product.name, lang)}` : t('Tambah produk', 'Add product')} onClose={onClose} width={960}>
       <form className="admin-form" onSubmit={(e) => void submit(e)}>
-        {error && (
-          <p className="admin-form-error" role="alert">
-            {error}
-          </p>
-        )}
-
         <div className="admin-form-row">
           <label>
             <span className="field-label">{t('Kode produk', 'Product code')} *</span>

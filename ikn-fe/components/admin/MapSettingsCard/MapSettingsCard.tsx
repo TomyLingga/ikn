@@ -9,6 +9,7 @@ import { useLang } from '@/components/LanguageProvider';
 import NumberInput from '@/components/NumberInput';
 import Select from '@/components/Select';
 import Spinner from '@/components/Spinner';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { loadMapTiles, type MapLayerKind, type MapProvider, type MapSettings, type MapTestResult, type MapTileConfig } from '@/lib/map-tiles';
 import styles from './MapSettingsCard.module.css';
@@ -42,7 +43,6 @@ export default function MapSettingsCard({ value, onChange, errors, version = 0, 
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<MapTestResult | null>(null);
-  const [failure, setFailure] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [kind, setKind] = useState<MapLayerKind>('street');
   const [site, setSite] = useState<MapTileConfig | null>(null);
@@ -69,23 +69,25 @@ export default function MapSettingsCard({ value, onChange, errors, version = 0, 
   // Hasil uji hanya berlaku untuk isian yang diuji.
   useEffect(() => {
     setResult(null);
-    setFailure('');
   }, [value.provider, value.google_api_key, value.custom_street_url, value.custom_satellite_url, value.custom_attribution, value.custom_max_zoom, version]);
 
   async function runTest() {
     if (testing) return;
     setTesting(true);
     setResult(null);
-    setFailure('');
     try {
-      setResult(await api<MapTestResult>('/admin/site-settings/maps-test', { method: 'POST', body: { maps: value } }));
+      const tested = await api<MapTestResult>('/admin/site-settings/maps-test', { method: 'POST', body: { maps: value } });
+      setResult(tested);
+      if (tested.ok) toastOk(t('Uji penyedia peta berhasil', 'Map provider test passed'));
+      else toastWarn(t('Uji penyedia peta gagal', 'Map provider test failed'), t('Lihat hasil per lapisan di bawah tombol uji.', 'See the result per layer below the test button.'));
     } catch (err) {
-      setFailure(
+      toastError(
         err instanceof ApiError && err.status === 422 && Object.keys(err.errors).length
           ? Object.values(err.errors)
               .flat()
               .join(' ')
           : errorMessage(err),
+        t('Uji penyedia peta gagal', 'Map provider test failed'),
       );
     } finally {
       setTesting(false);
@@ -241,11 +243,6 @@ export default function MapSettingsCard({ value, onChange, errors, version = 0, 
           )}
         </p>
 
-        {failure && (
-          <p className="form-error" role="status">
-            {failure}
-          </p>
-        )}
         {result && (
           <ul className={styles.results} role="status">
             {result.results.map((row) => (

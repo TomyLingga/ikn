@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
+import { toastError, toastInfo } from '@/components/Toast';
 import { tr } from '@/lib/cms';
 import { activePayment } from '@/lib/commerce';
 import { formatDateTime, formatMoney, fromMinorInput, isUsd } from '@/lib/format';
@@ -33,21 +34,21 @@ function useCountdown(target: string | null | undefined) {
   return { expired: false, text: `${pad(h)}:${pad(m)}:${pad(s)}` };
 }
 
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
+// `done` = judul toast setelah tersalin (mis. "Nominal disalin"); `failed` = judul bila browser menolak menyalin.
+function CopyButton({ value, label, done, failed }: { value: string; label: string; done: string; failed: string }) {
   return (
     <button
       type="button"
       className="copy-btn"
       onClick={() => {
-        navigator.clipboard?.writeText(value).then(() => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1500);
-        }).catch(() => {});
+        // Tanpa Clipboard API (mis. halaman dibuka lewat http) tidak ada yang tersalin: beri tahu, jangan diam.
+        const task = navigator.clipboard?.writeText(value);
+        if (!task) toastError(failed);
+        else task.then(() => toastInfo(done, value)).catch(() => toastError(failed));
       }}
       aria-label={label}
     >
-      {copied ? <Icon name="check" size={14} /> : label}
+      {label}
     </button>
   );
 }
@@ -85,6 +86,7 @@ export default function PaymentInstructions({ order, config, installment = null 
   // formatIDR → "Rp 8.330.502": tiga digit terakhir = kode unik yang disorot (hanya rupiah).
   const formatted = formatMoney(amount, currency);
   const highlightCode = !usd && uniqueCode > 0 && amount >= 1000;
+  const copyFailed = t('Tidak bisa menyalin. Salin secara manual.', 'Could not copy. Please copy it manually.');
 
   return (
     <div className="pay-box">
@@ -103,7 +105,7 @@ export default function PaymentInstructions({ order, config, installment = null 
             formatted
           )}
         </strong>
-        <CopyButton value={amountText} label={t('Salin nominal', 'Copy amount')} />
+        <CopyButton value={amountText} label={t('Salin nominal', 'Copy amount')} done={t('Nominal disalin', 'Amount copied')} failed={copyFailed} />
       </div>
       {uniqueCode > 0 && (
         <p className="pay-note">
@@ -140,7 +142,7 @@ export default function PaymentInstructions({ order, config, installment = null 
                   </span>
                 )}
               </div>
-              <CopyButton value={bank.accountNumber} label={t('Salin', 'Copy')} />
+              <CopyButton value={bank.accountNumber} label={t('Salin', 'Copy')} done={t('Nomor rekening disalin', 'Account number copied')} failed={copyFailed} />
             </div>
           ))}
         </div>

@@ -13,12 +13,13 @@ import { Pager } from '@/components/admin/cms';
 import Select from '@/components/Select';
 import { useLang } from '@/components/LanguageProvider';
 import { accountStatusLabels, orderLabel, orderVariant, paymentLabel } from '@/lib/commerce';
-import { api, apiPaged, ApiError, errorMessage } from '@/lib/api';
+import { api, apiPaged, errorMessage } from '@/lib/api';
 import { customerMarketLabels, marketForCountry, queryString, refreshAdminBadges, type AdminCustomerDetail, type AdminCustomerOrder, type AdminCustomerRow, type CountsMeta } from '@/lib/admin';
 import { countryName, useCountries } from '@/lib/countries';
 import { formatAddressLines } from '@/components/customer/CustomerAddresses';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import type { AccountStatus, CustomerMarket, IconName } from '@/lib/types';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 type StatusTab = AccountStatus | ''; // '' = semua status
 type Action = { status: 'active' | 'rejected' | 'inactive'; customer: AdminCustomerRow | AdminCustomerDetail } | null;
@@ -62,7 +63,6 @@ function AdminCustomers() {
   const [meta, setMeta] = useState<CountsMeta>({ page: 1, perPage: PER_PAGE, total: 0, lastPage: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [detail, setDetail] = useState<AdminCustomerDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [action, setAction] = useState<Action>(null);
@@ -92,19 +92,12 @@ function AdminCustomers() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 4000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   async function openDetail(id: number) {
     setDetailLoading(true);
-    setError('');
     try {
       setDetail(await api<AdminCustomerDetail>(`/admin/customers/${id}`));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err, t('Detail customer tidak bisa dibuka', 'Could not open the customer detail'));
     } finally {
       setDetailLoading(false);
     }
@@ -118,7 +111,6 @@ function AdminCustomers() {
   }
 
   function startMarket(customer: AdminCustomerRow | AdminCustomerDetail) {
-    setActionError('');
     setNewMarket(customer.market === 'export' ? 'local' : 'export');
     setMarketAction({ customer });
   }
@@ -127,16 +119,18 @@ function AdminCustomers() {
     event.preventDefault();
     if (!marketAction || busy) return;
     setBusy(true);
-    setActionError('');
     try {
       const updated = await api<AdminCustomerDetail>(`/admin/customers/${marketAction.customer.id}/market`, { method: 'PUT', body: { market: newMarket } });
-      setNotice(t(`Pasar customer diubah menjadi ${customerMarketLabels[newMarket].id}.`, `Customer market changed to ${customerMarketLabels[newMarket].en}.`));
+      toastOk(
+        t(`Pasar customer diubah menjadi ${customerMarketLabels[newMarket].id}`, `Customer market changed to ${customerMarketLabels[newMarket].en}`),
+        marketAction.customer.company || marketAction.customer.name,
+      );
       setMarketAction(null);
       if (detail?.id === updated.id) setDetail(updated);
       await refresh();
     } catch (err) {
       // 409 CUSTOMER_HAS_OPEN_ORDERS: pesan server menjelaskan order yang masih berjalan.
-      setActionError(errorMessage(err));
+      toastError(err, t('Pasar tidak bisa diubah', 'Could not change the market'));
     } finally {
       setBusy(false);
     }
@@ -147,6 +141,7 @@ function AdminCustomers() {
     if (!action || busy) return;
     if (action.status === 'rejected' && !reason.trim()) {
       setActionError(t('Alasan penolakan wajib diisi.', 'Rejection reason is required.'));
+      toastWarn(t('Alasan penolakan belum diisi', 'Rejection reason is missing'));
       return;
     }
     setBusy(true);
@@ -156,19 +151,20 @@ function AdminCustomers() {
         method: 'PUT',
         body: { status: action.status, reason: reason.trim() || null, ...(action.status === 'active' ? { market: approveMarket } : {}) },
       });
-      const labels: Record<string, [string, string]> = {
-        active: ['Akun customer disetujui/diaktifkan; email pemberitahuan dikirim.', 'Customer account approved/activated; notification email sent.'],
-        rejected: ['Pendaftaran ditolak; customer menerima email berisi alasan.', 'Registration rejected; the customer receives the reason by email.'],
-        inactive: ['Akun dinonaktifkan; customer tidak dapat login/checkout.', 'Account deactivated; the customer can no longer log in or check out.'],
+      // Judul = apa yang terjadi, baris kedua = akibatnya bagi customer.
+      const labels: Record<string, [string, string, string, string]> = {
+        active: ['Akun customer disetujui/diaktifkan', 'Customer account approved/activated', 'Email pemberitahuan dikirim.', 'Notification email sent.'],
+        rejected: ['Pendaftaran ditolak', 'Registration rejected', 'Customer menerima email berisi alasan.', 'The customer receives the reason by email.'],
+        inactive: ['Akun dinonaktifkan', 'Account deactivated', 'Customer tidak dapat login/checkout.', 'The customer can no longer log in or check out.'],
       };
-      const [msgId, msgEn] = labels[action.status] || ['Status diperbarui.', 'Status updated.'];
-      setNotice(t(msgId, msgEn));
+      const [titleId, titleEn, bodyId, bodyEn] = labels[action.status] || ['Status diperbarui', 'Status updated', '', ''];
+      toastOk(t(titleId, titleEn), t(bodyId, bodyEn) || undefined);
       setAction(null);
       if (detail?.id === updated.id) setDetail(updated);
       refreshAdminBadges();
       await refresh();
     } catch (err) {
-      setActionError(err instanceof ApiError && err.status === 422 ? Object.values(err.errors)[0]?.[0] || err.message : errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -301,11 +297,6 @@ function AdminCustomers() {
         desc={t('Persetujuan pendaftaran B2B dan status akun customer.', 'B2B registration approval and customer account status.')}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <AdminTabs
@@ -557,11 +548,6 @@ function AdminCustomers() {
                 {t('Ditolak bila customer masih punya order yang belum selesai; keranjang customer disesuaikan ke mata uang baru saat login berikutnya.', 'Rejected while the customer still has unfinished orders; the customer cart switches to the new currency on their next visit.')}
               </small>
             </label>
-            {actionError && (
-              <p className="admin-form-error" role="alert">
-                {actionError}
-              </p>
-            )}
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setMarketAction(null)}>
                 {t('Batal', 'Cancel')}

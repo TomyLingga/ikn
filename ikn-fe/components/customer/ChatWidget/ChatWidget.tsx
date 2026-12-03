@@ -9,6 +9,7 @@ import { ChatComposer, ChatThread, chatSendOptions, useChatEditing, useChatMessa
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, ApiError } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { CHAT_OPEN_EVENT, refreshCustomerBadges, shopPaths, type ChatAttachment } from '@/lib/shop';
 import type { ChatMessage, CustomerChat } from '@/lib/types';
 import styles from './ChatWidget.module.css';
@@ -68,6 +69,7 @@ export default function ChatWidget({ open, onClose, onOpen, badgeUnread = 0, onG
   // Lampiran berkas pesan berikutnya (ASUMSI A-104); `attachment` di bawah adalah rujukan produk/pesanan.
   const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
+  // Hanya galat memuat utas/pesan lama (GET); hasil kirim, edit, dan tarik pesan tampil sebagai toast.
   const [error, setError] = useState('');
   const [attachment, setAttachment] = useState<ChatAttachment | null>(null);
   const [form, setForm] = useState({ name: '', email: '', phone: '', body: '' });
@@ -101,10 +103,19 @@ export default function ChatWidget({ open, onClose, onOpen, badgeUnread = 0, onG
     lang,
     draft,
     setDraft,
-    editRequest: async (message, body) => (await api<{ message: ChatMessage }>(messagePath(message.id), { method: 'PUT', body: guestBody({ body }) })).message,
-    retractRequest: async (message) => (await api<{ message: ChatMessage }>(`${messagePath(message.id)}/retract`, { method: 'POST', body: guestBody() })).message,
+    editRequest: async (message, body) => {
+      const res = await api<{ message: ChatMessage }>(messagePath(message.id), { method: 'PUT', body: guestBody({ body }) });
+      toastOk(t('Pesan diperbarui', 'Message updated'));
+      return res.message;
+    },
+    retractRequest: async (message) => {
+      const res = await api<{ message: ChatMessage }>(`${messagePath(message.id)}/retract`, { method: 'POST', body: guestBody() });
+      toastOk(t('Pesan ditarik', 'Message retracted'));
+      return res.message;
+    },
     onChanged: (message) => upsert([message]),
-    onError: setError,
+    // '' = bersihkan galat lama; teks = edit/tarik ditolak server.
+    onError: (text) => (text ? toastError(text) : setError('')),
   });
 
   const reset = useCallback(() => {
@@ -258,7 +269,7 @@ export default function ChatWidget({ open, onClose, onOpen, badgeUnread = 0, onG
       setAttachment(null);
     } catch (err) {
       if (!customer && err instanceof ApiError && err.status === 404) dropGuestToken();
-      else setError(errorMessage(err));
+      else toastError(err, t('Pesan tidak terkirim', 'Message not sent'));
     } finally {
       setSending(false);
     }
@@ -274,6 +285,7 @@ export default function ChatWidget({ open, onClose, onOpen, badgeUnread = 0, onG
     if (phone && !isPhone(phone)) clientErrors.phone = validationText.phone[lang];
     if (Object.keys(clientErrors).length) {
       setFormErrors(clientErrors);
+      toastWarn(Object.values(clientErrors)[0] || '');
       return;
     }
     setSending(true);
@@ -291,9 +303,8 @@ export default function ChatWidget({ open, onClose, onOpen, badgeUnread = 0, onG
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
         setFormErrors(Object.fromEntries(Object.entries(err.errors).map(([key, list]) => [key, list[0] || ''])));
-      } else {
-        setError(errorMessage(err));
       }
+      toastError(err, t('Pesan tidak terkirim', 'Message not sent'));
     } finally {
       setSending(false);
     }

@@ -673,7 +673,6 @@
 [data-theme='dark'] .pcard-cart { color: #06121f; }
 .pcard-cart:hover { border-color: var(--primary-deep); background: var(--primary-deep); color: #fff; }
 .pcard-cart:active { transform: scale(0.97); }
-.pcard-cart.is-added { border-color: var(--ok); background: var(--ok); color: #fff; }
 .pcard-cart:focus-visible,
 .pcard-ask:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
@@ -713,7 +712,6 @@
 }
 
 .cust-app .pcard-add:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.cust-app .pcard-add.is-added { border-color: var(--ok); background: var(--ok); }
 
 .cust-app .pcard-add-view {
   border-color: var(--line-strong);

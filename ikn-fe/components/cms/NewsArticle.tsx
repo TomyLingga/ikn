@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
+import { toastInfo } from '@/components/Toast';
 import { GLYPHS } from '@/components/SocialIcon';
 import { useLang } from '@/components/LanguageProvider';
 import { tr } from '@/lib/cms';
@@ -84,23 +85,16 @@ export default function NewsArticle({ post }: { post: PostDetail }) {
 // Share buttons for the current URL (resolved on the client after mount).
 function ShareBar({ title, lang }: { title: string; lang: Lang }) {
   const [url, setUrl] = useState('');
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setUrl(window.location.href);
   }, []);
 
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
   async function copy() {
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
+      toastInfo(lang === 'en' ? 'Link copied' : 'Tautan disalin');
     } catch {
       window.prompt(lang === 'en' ? 'Copy this link:' : 'Salin tautan ini:', url);
     }
@@ -133,9 +127,9 @@ function ShareBar({ title, lang }: { title: string; lang: Lang }) {
             {s.icon}
           </a>
         ))}
-        <button type="button" className={`article-share-btn${copied ? ' is-done' : ''}`} onClick={() => void copy()} title={lang === 'en' ? 'Copy link' : 'Salin tautan'}>
-          {copied ? shareIcons.check : shareIcons.link}
-          <span>{copied ? (lang === 'en' ? 'Copied' : 'Tersalin') : lang === 'en' ? 'Copy link' : 'Salin tautan'}</span>
+        <button type="button" className="article-share-btn" onClick={() => void copy()} title={lang === 'en' ? 'Copy link' : 'Salin tautan'}>
+          {shareIcons.link}
+          <span>{lang === 'en' ? 'Copy link' : 'Salin tautan'}</span>
         </button>
       </div>
     </div>
@@ -146,11 +140,6 @@ const shareIcons = {
   link: (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-    </svg>
-  ),
-  check: (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m5 12 5 5L20 7" />
     </svg>
   ),
 };

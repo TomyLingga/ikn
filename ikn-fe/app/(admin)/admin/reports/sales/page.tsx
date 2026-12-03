@@ -17,6 +17,7 @@ import { formatDate, formatDateTime, formatIDR, formatMoney } from '@/lib/format
 import type { OrderSummary } from '@/lib/types';
 import Select from '@/components/Select';
 import Spinner from '@/components/Spinner';
+import { toastInfo } from '@/components/Toast';
 
 type FilterMode = 'year' | 'month' | 'range';
 
@@ -69,6 +70,8 @@ export default function AdminSalesReport() {
   function downloadCsv() {
     const separator = query ? '&' : '?';
     window.open(`${API_URL}/admin/reports/sales${query}${separator}format=csv`, '_blank', 'noopener');
+    // Unduhan berjalan di tab baru: hasilnya tidak terbaca dari sini, jadi toast hanya memberi tahu bahwa unduhan dimulai.
+    toastInfo(t('Unduhan CSV dimulai', 'CSV download started'), t('Berkas dibuka di tab baru.', 'The file opens in a new tab.'));
   }
 
   const periodLabel = report

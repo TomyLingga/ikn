@@ -10,6 +10,7 @@ import RequestDetailView from '@/components/RequestDetailView';
 import RfqOfferPanel from '@/components/RfqOfferPanel';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage } from '@/lib/api';
+import { toastError } from '@/components/Toast';
 import { requestFormHref, type RequestDetail } from '@/lib/requests';
 import { emailError } from '@/lib/validation';
 
@@ -19,6 +20,7 @@ export default function RequestTracker({ token }: { token?: string | null }) {
   const [number, setNumber] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
+  // Hanya untuk tautan bertoken yang gagal dibuka saat halaman dimuat; hasil pencarian yang gagal tampil sebagai toast.
   const [error, setError] = useState('');
   const [request, setRequest] = useState<RequestDetail | null>(null);
 
@@ -45,7 +47,7 @@ export default function RequestTracker({ token }: { token?: string | null }) {
       setRequest(await api<RequestDetail>('/requests/track', { method: 'POST', body: { number: number.trim(), email: email.trim() } }));
     } catch (err) {
       setRequest(null);
-      setError(errorMessage(err, t('Permintaan tidak ditemukan.', 'Request not found.')));
+      toastError(errorMessage(err, t('Permintaan tidak ditemukan.', 'Request not found.')));
     } finally {
       setBusy(false);
     }

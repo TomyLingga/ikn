@@ -14,7 +14,7 @@ import RequestDetailView from '@/components/RequestDetailView';
 import AdminRfqOffers from '@/components/admin/AdminRfqOffers';
 import Select from '@/components/Select';
 import Spinner from '@/components/Spinner';
-import { toast } from '@/components/Toast';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { AdminCard } from '@/components/admin/AdminPage';
 import { useLang } from '@/components/LanguageProvider';
 import { api, apiUpload, errorMessage, fieldErrors } from '@/lib/api';
@@ -94,6 +94,7 @@ export default function AdminRequestDetail({ kind, number }: { kind: RequestKind
       if (missing >= 0) {
         setErrors({ [`items.${missing}.approvedQuantity`]: t('Isi jumlah sampel yang disetujui.', 'Enter the approved sample quantity.') });
         setError(t('Isi jumlah sampel yang disetujui untuk setiap produk.', 'Enter the approved sample quantity for every product.'));
+        toastWarn(t('Jumlah disetujui belum lengkap', 'Approved quantity missing'), t('Isi jumlah sampel yang disetujui untuk setiap produk.', 'Enter the approved sample quantity for every product.'));
         return;
       }
       body.items = request.items.map((item) => ({
@@ -125,10 +126,10 @@ export default function AdminRequestDetail({ kind, number }: { kind: RequestKind
       setFiles([]);
       setNote('');
       refreshAdminBadges();
-      toast({ title: t('Status diperbarui', 'Status updated'), body: `${updated.number}: ${requestStatusLabel(kind, updated.status, lang)}`, tone: 'success' });
+      toastOk(t('Status diperbarui', 'Status updated'), `${updated.number}: ${requestStatusLabel(kind, updated.status, lang)}`);
     } catch (err) {
       setErrors(fieldErrors(err));
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -139,12 +140,16 @@ export default function AdminRequestDetail({ kind, number }: { kind: RequestKind
     const picked = Array.from(list);
     const wrong = picked.find((file) => !FILE_TYPES.includes(file.type));
     if (wrong) {
-      setErrors((prev) => ({ ...prev, attachments: t(`"${wrong.name}" bukan PDF atau gambar (JPG, PNG, WebP).`, `"${wrong.name}" is not a PDF or image (JPG, PNG, WebP).`) }));
+      const message = t(`"${wrong.name}" bukan PDF atau gambar (JPG, PNG, WebP).`, `"${wrong.name}" is not a PDF or image (JPG, PNG, WebP).`);
+      setErrors((prev) => ({ ...prev, attachments: message }));
+      toastWarn(t('Berkas tidak didukung', 'File not supported'), message);
       return;
     }
     const next = [...files, ...picked];
     if (next.length > MAX_FILES) {
-      setErrors((prev) => ({ ...prev, attachments: t(`Lampiran paling banyak ${MAX_FILES} berkas.`, `You can attach at most ${MAX_FILES} files.`) }));
+      const message = t(`Lampiran paling banyak ${MAX_FILES} berkas.`, `You can attach at most ${MAX_FILES} files.`);
+      setErrors((prev) => ({ ...prev, attachments: message }));
+      toastWarn(t('Lampiran terlalu banyak', 'Too many attachments'), message);
       return;
     }
     setErrors((prev) => ({ ...prev, attachments: '' }));

@@ -12,6 +12,7 @@ import { queryString } from '@/lib/admin';
 import { formatDateTime } from '@/lib/format';
 import type { ProductReview } from '@/lib/types';
 import Select from '@/components/Select';
+import { toastError, toastOk } from '@/components/Toast';
 
 const PER_PAGE = 20;
 
@@ -55,12 +56,12 @@ export default function AdminReviews() {
 
   async function setVisible(review: ProductReview, isPublished: boolean) {
     setBusyId(review.id);
-    setError('');
     try {
       await api(`/admin/reviews/${review.id}`, { method: 'PUT', body: { isPublished } });
+      toastOk(isPublished ? t('Ulasan ditampilkan', 'Review shown') : t('Ulasan disembunyikan', 'Review hidden'));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusyId(null);
     }

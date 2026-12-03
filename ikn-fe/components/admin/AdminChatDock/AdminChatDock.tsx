@@ -6,6 +6,7 @@ import Icon from '@/components/Icon';
 import Spinner from '@/components/Spinner';
 import { ChatComposer, ChatThread, chatSendOptions, useChatEditing, useChatMessages } from '@/components/chat';
 import { useLang } from '@/components/LanguageProvider';
+import { toastError, toastOk } from '@/components/Toast';
 import { api, errorMessage, type Envelope } from '@/lib/api';
 import { queryString, refreshAdminBadges, type AdminChatConversation } from '@/lib/admin';
 import { timeAgo } from '@/lib/shop';
@@ -121,10 +122,19 @@ function useAdminThread(id: number | null, active: boolean, lang: Lang, onRead: 
     lang,
     draft,
     setDraft,
-    editRequest: async (message, body) => (await api<{ message: ChatMessage }>(messagePath(message.id), { method: 'PUT', body: { body } })).message,
-    retractRequest: async (message) => (await api<{ message: ChatMessage }>(`${messagePath(message.id)}/retract`, { method: 'POST' })).message,
+    editRequest: async (message, body) => {
+      const updated = (await api<{ message: ChatMessage }>(messagePath(message.id), { method: 'PUT', body: { body } })).message;
+      toastOk(lang === 'en' ? 'Message edited' : 'Pesan diubah');
+      return updated;
+    },
+    retractRequest: async (message) => {
+      const updated = (await api<{ message: ChatMessage }>(`${messagePath(message.id)}/retract`, { method: 'POST' })).message;
+      toastOk(lang === 'en' ? 'Message retracted' : 'Pesan ditarik');
+      return updated;
+    },
     onChanged: (message) => upsert([message]),
-    onError: setError,
+    // '' = hook clears the previous error (start of an edit/retract); a real message is the failed action.
+    onError: (text) => (text ? toastError(text) : setError('')),
     onDone: onSent,
   });
 
@@ -219,11 +229,11 @@ function useAdminThread(id: number | null, active: boolean, lang: Lang, onRead: 
       onSent();
       refreshAdminBadges();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err, lang === 'en' ? 'Message not sent' : 'Pesan tidak terkirim');
     } finally {
       setSending(false);
     }
-  }, [id, draft, file, sending, upsert, onSent]);
+  }, [id, draft, file, sending, upsert, onSent, lang]);
 
   return {
     conversation,

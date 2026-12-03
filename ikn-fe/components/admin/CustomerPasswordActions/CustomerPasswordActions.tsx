@@ -5,9 +5,9 @@ import AdminModal from '@/components/admin/AdminModal';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import Icon from '@/components/Icon';
 import PasswordChecklist from '@/components/PasswordChecklist';
-import { toast } from '@/components/Toast';
+import { toast, toastError, toastInfo, toastOk, toastWarn } from '@/components/Toast';
 import { useLang } from '@/components/LanguageProvider';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
 import type { AdminCustomerRow } from '@/lib/admin';
 import { confirmError, isStrongPassword, validationText } from '@/lib/validation';
 import styles from './CustomerPasswordActions.module.css';
@@ -55,7 +55,6 @@ export default function CustomerPasswordActions({ customer }: { customer: Custom
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
   const [generated, setGenerated] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // Bawaan dicentang: customer wajib membuat kata sandi sendiri saat masuk berikutnya (ASUMSI A-108).
@@ -69,7 +68,6 @@ export default function CustomerPasswordActions({ customer }: { customer: Custom
     setConfirm('');
     setShow(false);
     setGenerated(false);
-    setCopied(false);
     setError('');
     setRequireChange(true);
   }
@@ -100,7 +98,7 @@ export default function CustomerPasswordActions({ customer }: { customer: Custom
         tone: 'success',
       });
     } catch (err) {
-      toast({ title: t('Tautan belum terkirim', 'Link not sent'), body: errorMessage(err), tone: 'danger' });
+      toastError(err, t('Tautan belum terkirim', 'Link not sent'));
     } finally {
       setSending(false);
     }
@@ -112,16 +110,15 @@ export default function CustomerPasswordActions({ customer }: { customer: Custom
     setConfirm(next);
     setShow(true);
     setGenerated(true);
-    setCopied(false);
     setError('');
   }
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(password);
-      setCopied(true);
+      toastInfo(t('Kata sandi disalin', 'Password copied'));
     } catch {
-      setError(t('Gagal menyalin. Salin manual dari kolom kata sandi.', 'Copy failed. Copy it from the password field by hand.'));
+      toastError(t('Salin manual dari kolom kata sandi.', 'Copy it from the password field by hand.'), t('Gagal menyalin', 'Copy failed'));
     }
   }
 
@@ -130,10 +127,12 @@ export default function CustomerPasswordActions({ customer }: { customer: Custom
     if (saving) return;
     if (!isStrongPassword(password)) {
       setError(validationText.password[lang]);
+      toastWarn(t('Kata sandi belum memenuhi syarat', 'Password does not meet the rules'), validationText.password[lang]);
       return;
     }
     if (password !== confirm) {
       setError(validationText.confirm[lang]);
+      toastWarn(t('Konfirmasi kata sandi belum sama', 'Password confirmation does not match'));
       return;
     }
     setError('');
@@ -149,14 +148,10 @@ export default function CustomerPasswordActions({ customer }: { customer: Custom
     setSaving(true);
     try {
       await api(`/admin/customers/${customer.id}/password`, { method: 'PUT', body: { password, passwordConfirmation: confirm, requireChange } });
-      toast({
-        title: t('Kata sandi diganti', 'Password changed'),
-        body: t(`${who} harus masuk lagi dengan kata sandi baru.`, `${who} must log in again with the new password.`),
-        tone: 'success',
-      });
+      toastOk(t('Kata sandi diganti', 'Password changed'), t(`${who} harus masuk lagi dengan kata sandi baru.`, `${who} must log in again with the new password.`));
       close();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -208,7 +203,6 @@ export default function CustomerPasswordActions({ customer }: { customer: Custom
                   onChange={(e) => {
                     setPassword(e.target.value);
                     setGenerated(false);
-                    setCopied(false);
                   }}
                   autoComplete="new-password"
                   maxLength={200}
@@ -231,8 +225,8 @@ export default function CustomerPasswordActions({ customer }: { customer: Custom
                 <Icon name="refresh" size={15} /> {t('Buat kata sandi acak', 'Generate password')}
               </button>
               {generated && (
-                <button type="button" className="btn btn-line btn-sm" onClick={() => void copy()} disabled={copied}>
-                  {copied ? t('Tersalin', 'Copied') : t('Salin kata sandi', 'Copy password')}
+                <button type="button" className="btn btn-line btn-sm" onClick={() => void copy()}>
+                  {t('Salin kata sandi', 'Copy password')}
                 </button>
               )}
             </div>

@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { useLang } from '@/components/LanguageProvider';
-import { api, ApiError, errorMessage } from '@/lib/api';
+import { toastError, toastOk } from '@/components/Toast';
+import { api, ApiError } from '@/lib/api';
 import { tr, type FieldDef, type PageSection, type SectionContent, type SectionTypeDef } from '@/lib/cms';
 import type { Lang } from '@/lib/types';
 import FieldInput from './FieldInput';
@@ -146,7 +147,6 @@ export default function SectionForm({ section, pageId, type, def, icons, onSaved
   const [content, setContent] = useState<SectionContent>(() => normalizeContent(def.fields, section?.content));
   const [key, setKey] = useState(section?.key ?? '');
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const t = (idText: string, en: string) => (lang === 'en' ? en : idText);
 
@@ -154,7 +154,6 @@ export default function SectionForm({ section, pageId, type, def, icons, onSaved
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setError('');
     setErrors({});
     const payload = toPayload(def.fields, content);
     const cleanKey = key.trim() || null;
@@ -168,13 +167,14 @@ export default function SectionForm({ section, pageId, type, def, icons, onSaved
             method: 'POST',
             body: { type, content: payload, key: cleanKey },
           });
+      toastOk(section ? t('Isi section tersimpan', 'Section content saved') : t('Section ditambahkan', 'Section added'));
       onSaved(saved);
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
         setErrors(err.errors);
-        setError(err.message || t('Periksa kembali isian yang ditandai.', 'Please check the highlighted fields.'));
+        toastError(err, t('Periksa kembali isian yang ditandai', 'Please check the highlighted fields'));
       } else {
-        setError(errorMessage(err));
+        toastError(err);
       }
     } finally {
       setSaving(false);
@@ -183,11 +183,6 @@ export default function SectionForm({ section, pageId, type, def, icons, onSaved
 
   return (
     <form className="admin-form" onSubmit={(event) => void submit(event)}>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
       <p className="admin-field-hint">{tr(def.description, lang)}</p>
       <div className="cms-fields">
         {Object.entries(def.fields).map(([fieldKey, fieldDef]) => (

@@ -4,7 +4,8 @@ import { useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { tr } from '@/lib/cms';
 import type { PageSection } from '@/lib/cms';
 import type { FormContent } from '../utils';
@@ -28,6 +29,7 @@ const ui = {
     attachmentType: 'Lampiran harus berupa PDF, JPG, atau PNG.',
     send: 'Kirim laporan',
     sending: 'Mengirim…',
+    sent: 'Laporan terkirim',
     successTitle: 'Laporan tercatat.',
     codeLabel: 'Kode laporan Anda:',
     successBody: 'Simpan kode ini untuk menanyakan tindak lanjut laporan.',
@@ -47,6 +49,7 @@ const ui = {
     attachmentType: 'The attachment must be a PDF, JPG, or PNG file.',
     send: 'Submit report',
     sending: 'Sending…',
+    sent: 'Report submitted',
     successTitle: 'Report recorded.',
     codeLabel: 'Your report code:',
     successBody: 'Keep this code to follow up on your report.',
@@ -67,23 +70,26 @@ export default function WbsFormSection({ section }: { section: PageSection }) {
   const [attachment, setAttachment] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [code, setCode] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Pesan lampiran yang ditolak (ukuran/jenis), tampil di bawah isian lampiran; galat kirim tampil sebagai toast.
+  const [fileError, setFileError] = useState<string | null>(null);
 
   function handleFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
-    setError(null);
+    setFileError(null);
     if (!file) {
       setAttachment(null);
       return;
     }
     if (file.size > MAX_ATTACHMENT_BYTES) {
-      setError(s.attachmentTooLarge);
+      setFileError(s.attachmentTooLarge);
+      toastWarn(s.attachmentTooLarge);
       e.target.value = '';
       setAttachment(null);
       return;
     }
     if (file.type && !ACCEPTED_MIMES.includes(file.type)) {
-      setError(s.attachmentType);
+      setFileError(s.attachmentType);
+      toastWarn(s.attachmentType);
       e.target.value = '';
       setAttachment(null);
       return;
@@ -94,7 +100,7 @@ export default function WbsFormSection({ section }: { section: PageSection }) {
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSending(true);
-    setError(null);
+    setFileError(null);
     try {
       let result: { code: string };
       if (attachment) {
@@ -121,8 +127,9 @@ export default function WbsFormSection({ section }: { section: PageSection }) {
         });
       }
       setCode(result.code);
+      toastOk(s.sent, result.code);
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setSending(false);
     }
@@ -199,9 +206,9 @@ export default function WbsFormSection({ section }: { section: PageSection }) {
             <span className="label">{s.attachment}</span>
             <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={handleFile} />
           </label>
-          {error && (
+          {fileError && (
             <p className="form-error" role="alert">
-              {error}
+              {fileError}
             </p>
           )}
           <button type="submit" className="btn btn-solid" disabled={sending}>

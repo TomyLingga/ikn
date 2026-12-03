@@ -189,6 +189,12 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M12 10v4.5M12 17.2v.3" />
     </>
   ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.5v.3" />
+    </>
+  ),
   help: (
     <>
       <circle cx="12" cy="12" r="9" />

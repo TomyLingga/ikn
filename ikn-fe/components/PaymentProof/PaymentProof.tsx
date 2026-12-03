@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
-import { errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import type { Order, OrderInstallment, Payment } from '@/lib/types';
 import styles from './PaymentProof.module.css';
@@ -27,7 +26,6 @@ export default function PaymentProof({
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
 
   const balance = !!installment && installment.seq > 1;
   // Termin lanjutan: bukti terakhir yang ditolak milik termin ini (bukan payment termin lain).
@@ -66,12 +64,11 @@ export default function PaymentProof({
   async function submit() {
     if (!file || busy) return;
     setBusy(true);
-    setError('');
     try {
       await onUpload(file);
       setFile(null);
-    } catch (err) {
-      setError(errorMessage(err, t('Gagal mengunggah bukti. Coba lagi.', 'Upload failed. Please try again.')));
+    } catch {
+      // Hasil unggah (berhasil/gagal) ditampilkan pemanggil sebagai toast; berkas pilihan dibiarkan agar bisa dikirim lagi.
     } finally {
       setBusy(false);
     }
@@ -111,8 +108,6 @@ export default function PaymentProof({
           onChange={(event) => setFile(event.target.files?.[0] || null)}
         />
       </label>
-
-      {error && <p className="form-error" role="alert">{error}</p>}
 
       <button type="button" className="btn btn-solid btn-sm btn-block" disabled={!file || busy} onClick={submit}>
         {busy ? t('Mengunggah…', 'Uploading…') : t('Kirim bukti', 'Submit proof')} <Icon name="arrow" />

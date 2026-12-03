@@ -19,6 +19,7 @@ import { formatDateTime, formatMoney } from '@/lib/format';
 import type { IconName, PaymentStatusKey } from '@/lib/types';
 import Select from '@/components/Select';
 import { FileLink } from '@/components/FileViewer';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 type StatusFilter = PaymentStatusKey | 'all';
 
@@ -63,7 +64,6 @@ export default function AdminPayments() {
   const [meta, setMeta] = useState<CountsMeta>({ page: 1, perPage: PER_PAGE, total: 0, lastPage: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const [detail, setDetail] = useState<AdminPayment | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -101,12 +101,6 @@ export default function AdminPayments() {
       .catch(() => setMethods([]));
   }, []);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 4000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   async function openDetail(id: number) {
     setDetailLoading(true);
     setActionError('');
@@ -115,7 +109,7 @@ export default function AdminPayments() {
     try {
       setDetail(await api<AdminPayment>(`/admin/payments/${id}`));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err, t('Detail pembayaran tidak bisa dibuka', 'Could not open the payment detail'));
     } finally {
       setDetailLoading(false);
     }
@@ -127,14 +121,9 @@ export default function AdminPayments() {
     setAccepting(payment);
   }
 
-  async function accepted(payment: AdminPayment) {
+  async function accepted() {
     setAccepting(null);
-    // Termin lanjutan (ASUMSI A-97): hanya terminnya yang lunas, status order tidak berubah.
-    setNotice(
-      (payment.installment?.seq ?? 1) > 1
-        ? t(`Pembayaran termin ${payment.order?.number ?? ''} diterima; status order tidak berubah.`, `Installment payment for ${payment.order?.number ?? ''} accepted; the order status does not change.`)
-        : t(`Pembayaran ${payment.order?.number ?? ''} diterima; order berstatus dibayar.`, `Payment ${payment.order?.number ?? ''} accepted; order is now paid.`),
-    );
+    // Toast "Pembayaran diterima" datang dari AcceptPaymentModal; di sini cukup menutup detail dan memuat ulang daftar.
     setDetail(null);
     refreshAdminBadges();
     await refresh();
@@ -154,18 +143,19 @@ export default function AdminPayments() {
     if (!detail || busy) return;
     if (!reason.trim()) {
       setActionError(t('Alasan penolakan wajib diisi.', 'Rejection reason is required.'));
+      toastWarn(t('Alasan penolakan belum diisi', 'Rejection reason is missing'));
       return;
     }
     setBusy(true);
     setActionError('');
     try {
       await api(`/admin/payments/${detail.id}/reject`, { method: 'POST', body: { reason: reason.trim() } });
-      setNotice(t('Bukti pembayaran ditolak. Customer bisa mengunggah ulang.', 'Payment proof rejected. The customer can upload again.'));
+      toastOk(t('Bukti pembayaran ditolak', 'Payment proof rejected'), t('Customer bisa mengunggah ulang.', 'The customer can upload again.'));
       setDetail(null);
       refreshAdminBadges();
       await refresh();
     } catch (err) {
-      setActionError(actionErrorText(err));
+      toastError(actionErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -315,11 +305,6 @@ export default function AdminPayments() {
         desc={t('Verifikasi bukti transfer/QRIS dan pantau status setiap percobaan pembayaran.', 'Verify transfer/QRIS proofs and track every payment attempt.')}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <AdminTabs
@@ -654,7 +639,7 @@ export default function AdminPayments() {
       )}
 
       {accepting && (
-        <AcceptPaymentModal payment={accepting} orderNumber={accepting.order?.number} onClose={() => setAccepting(null)} onAccepted={() => accepted(accepting)} />
+        <AcceptPaymentModal payment={accepting} orderNumber={accepting.order?.number} onClose={() => setAccepting(null)} onAccepted={() => accepted()} />
       )}
     </div>
   );

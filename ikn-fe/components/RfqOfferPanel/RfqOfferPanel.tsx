@@ -9,9 +9,9 @@ import { confirmDialog } from '@/components/ConfirmDialog';
 import Icon from '@/components/Icon';
 import NumberInput from '@/components/NumberInput';
 import StatusBadge from '@/components/StatusBadge';
-import { toast } from '@/components/Toast';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { useLang } from '@/components/LanguageProvider';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
 import { tr } from '@/lib/cms';
 import { formatDateTime, formatMoney, fromMinorInput, toMinorInput } from '@/lib/format';
 import {
@@ -100,6 +100,7 @@ export default function RfqOfferPanel({ request, portal = false, onChange }: Rfq
   const [note, setNote] = useState('');
   const [prices, setPrices] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
+  // Pesan isian harga balasan yang belum lengkap; hasil aksi (setuju/tolak/balas) tampil sebagai toast.
   const [error, setError] = useState('');
 
   const offers = request.offers || [];
@@ -147,12 +148,9 @@ export default function RfqOfferPanel({ request, portal = false, onChange }: Rfq
       setMode('view');
       setReason('');
       setNote('');
-      toast({
-        title: action === 'accept' ? t('Penawaran disetujui', 'Offer accepted') : action === 'reject' ? t('Penawaran ditolak', 'Offer rejected') : t('Harga balasan terkirim', 'Counter-offer sent'),
-        tone: 'success',
-      });
+      toastOk(action === 'accept' ? t('Penawaran disetujui', 'Offer accepted') : action === 'reject' ? t('Penawaran ditolak', 'Offer rejected') : t('Harga balasan terkirim', 'Counter-offer sent'), request.number);
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -183,6 +181,7 @@ export default function RfqOfferPanel({ request, portal = false, onChange }: Rfq
     const lines = active.lines.map((line) => ({ lineId: line.id, unitPrice: toMinorInput(prices[line.id], active.currency) ?? 0 }));
     if (lines.some((line) => line.unitPrice <= 0)) {
       setError(t('Isi harga satuan untuk setiap baris.', 'Enter a unit price for every line.'));
+      toastWarn(t('Isi harga satuan untuk setiap baris', 'Enter a unit price for every line'));
       return;
     }
     void act('counter', { lines, note: note.trim() || null });

@@ -17,6 +17,7 @@ import { formatIDR, formatDate, formatDateTime, formatMoney } from '@/lib/format
 import CountUp from '@/components/CountUp';
 import type { DashboardData, DashboardExportKpis, DashboardMetric, DashboardWorkQueue, OutstandingInstallments } from '@/lib/admin';
 import type { IconName, Lang, OrderSummary } from '@/lib/types';
+import { toastError, toastOk } from '@/components/Toast';
 import styles from './AdminDashboard.module.css';
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -35,13 +36,17 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Mengembalikan pesan galat ('' = berhasil) agar tombol segarkan bisa memberi toast; muatan otomatis mengabaikannya.
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       setData(await api<DashboardData>(`/admin/dashboard?year=${year}`));
+      return '';
     } catch (err) {
-      setError(errorMessage(err));
+      const message = errorMessage(err);
+      setError(message);
+      return message;
     } finally {
       setLoading(false);
     }
@@ -50,6 +55,12 @@ export default function AdminDashboard() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  async function refreshByUser() {
+    const failure = await refresh();
+    if (failure) toastError(failure, t('Data tidak bisa dimuat', 'Could not load the data'));
+    else toastOk(t('Data dashboard diperbarui', 'Dashboard data refreshed'));
+  }
 
   const desc = t(
     'Ringkasan penjualan dan pekerjaan operasional hari ini.',
@@ -63,7 +74,7 @@ export default function AdminDashboard() {
         {error ? (
           <div className={styles.errorBox} role="alert">
             <p>{error}</p>
-            <button type="button" className="btn btn-line btn-sm" onClick={() => void refresh()}>
+            <button type="button" className="btn btn-line btn-sm" onClick={() => void refreshByUser()}>
               {t('Muat ulang', 'Reload')}
             </button>
           </div>
@@ -148,7 +159,7 @@ export default function AdminDashboard() {
           <button
             type="button"
             className={`btn btn-line btn-sm ${styles.refreshBtn}${loading ? ` ${styles.refreshing}` : ''}`}
-            onClick={() => void refresh()}
+            onClick={() => void refreshByUser()}
             disabled={loading}
             aria-label={t('Segarkan data', 'Refresh data')}
             title={t('Segarkan data', 'Refresh data')}

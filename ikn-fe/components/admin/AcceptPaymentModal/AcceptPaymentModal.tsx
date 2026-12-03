@@ -12,6 +12,7 @@ import { paymentMethodSummary, type AcceptPaymentPayload } from '@/lib/admin';
 import { currencyStep, formatMoney, fromMinorInput, toMinorInput } from '@/lib/format';
 import type { Payment } from '@/lib/types';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 interface AcceptPaymentModalProps {
   payment: Payment;
@@ -49,10 +50,12 @@ export default function AcceptPaymentModal({ payment, orderNumber, onClose, onAc
     if (busy) return;
     if (receivedAmount.trim() !== '' && receivedMinor === null) {
       setError(t('Jumlah diterima tidak valid.', 'Invalid received amount.'));
+      toastWarn(t('Jumlah diterima tidak valid', 'Invalid received amount'));
       return;
     }
     if (bankCharges.trim() !== '' && chargesMinor === null) {
       setError(t('Biaya bank tidak valid.', 'Invalid bank charges.'));
+      toastWarn(t('Biaya bank tidak valid', 'Invalid bank charges'));
       return;
     }
     setBusy(true);
@@ -63,9 +66,10 @@ export default function AcceptPaymentModal({ payment, orderNumber, onClose, onAc
     if (receivedNote.trim()) body.receivedNote = receivedNote.trim();
     try {
       await api(`/admin/payments/${payment.id}/accept`, { method: 'POST', body });
+      toastOk((payment.installment?.seq ?? 1) > 1 ? t('Pembayaran termin diterima', 'Installment payment accepted') : t('Pembayaran diterima', 'Payment accepted'), orderNumber || undefined);
       await onAccepted();
     } catch (err) {
-      setError(actionErrorText(err));
+      toastError(actionErrorText(err));
       setBusy(false);
     }
   }

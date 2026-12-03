@@ -13,6 +13,7 @@ import { formatDateTime } from '@/lib/format';
 import type { Tone } from '@/lib/types';
 import Select from '@/components/Select';
 import { FileLink } from '@/components/FileViewer';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 type WbsStatus = WbsReportData['status'];
 
@@ -34,12 +35,10 @@ export default function AdminWhistleblowing() {
   const [statusFilter, setStatusFilter] = useState<'' | WbsStatus>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const [detail, setDetail] = useState<WbsReportData | null>(null);
   const [detailStatus, setDetailStatus] = useState<WbsStatus>('new');
   const [detailNotes, setDetailNotes] = useState('');
-  const [detailError, setDetailError] = useState('');
   const [savingDetail, setSavingDetail] = useState(false);
 
   const [wbsDoc, setWbsDoc] = useState<DocLinkData | null>(null);
@@ -69,22 +68,14 @@ export default function AdminWhistleblowing() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   async function openDetail(row: WbsReportData) {
-    setError('');
     try {
       const full = await api<WbsReportData>(`/admin/whistleblowing/${row.id}`);
       setDetail(full);
       setDetailStatus(full.status);
       setDetailNotes(full.adminNotes ?? '');
-      setDetailError('');
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err, t('Laporan tidak bisa dibuka', 'Could not open the report'));
     }
   }
 
@@ -92,7 +83,6 @@ export default function AdminWhistleblowing() {
     event.preventDefault();
     if (!detail || savingDetail) return;
     setSavingDetail(true);
-    setDetailError('');
     try {
       const updated = await api<WbsReportData>(`/admin/whistleblowing/${detail.id}`, {
         method: 'PUT',
@@ -100,9 +90,9 @@ export default function AdminWhistleblowing() {
       });
       setReports((current) => current.map((r) => (r.id === updated.id ? updated : r)));
       setDetail(null);
-      setNotice(t('Tindak lanjut laporan tersimpan.', 'Report follow-up saved.'));
+      toastOk(t('Tindak lanjut laporan disimpan', 'Report follow-up saved'), updated.code);
     } catch (err) {
-      setDetailError(errorMessage(err));
+      toastError(err);
     } finally {
       setSavingDetail(false);
     }
@@ -113,6 +103,7 @@ export default function AdminWhistleblowing() {
     if (docUploading) return;
     if (!docFile) {
       setDocError(t('Pilih berkas PDF terlebih dahulu.', 'Choose a PDF file first.'));
+      toastWarn(t('Pilih berkas PDF terlebih dahulu', 'Choose a PDF file first'));
       return;
     }
     setDocUploading(true);
@@ -126,9 +117,9 @@ export default function AdminWhistleblowing() {
       setWbsDoc(result.document);
       setDocLabel(result.document.label);
       setDocFile(null);
-      setNotice(t('Dokumen WBS diperbarui.', 'WBS document updated.'));
+      toastOk(t('Dokumen WBS diperbarui', 'WBS document updated'));
     } catch (err) {
-      setDocError(errorMessage(err));
+      toastError(err, t('Gagal mengunggah dokumen', 'Document upload failed'));
     } finally {
       setDocUploading(false);
     }
@@ -158,11 +149,6 @@ export default function AdminWhistleblowing() {
         desc={t('Tindak lanjut laporan whistleblowing (WBS) dan dokumen SOP WBS yang dibuka publik.', 'Follow up whistleblowing (WBS) reports and manage the public WBS SOP document.')}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <AdminCard
@@ -224,11 +210,6 @@ export default function AdminWhistleblowing() {
       {detail && (
         <AdminModal title={`${t('Laporan', 'Report')} ${detail.code}`} onClose={() => setDetail(null)} width={760}>
           <form className="admin-form" onSubmit={(event) => void saveDetail(event)}>
-            {detailError && (
-              <p className="form-error" role="alert">
-                {detailError}
-              </p>
-            )}
             <dl className="wbs-detail">
               <div>
                 <dt>{t('Subjek', 'Subject')}</dt>

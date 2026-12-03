@@ -10,6 +10,7 @@ import PasswordChecklist from '@/components/PasswordChecklist';
 import { confirmError, emailError, isEmail, isStrongPassword, validationText } from '@/lib/validation';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 // Reset password: `token` + `email` dari tautan email → POST /auth/password/reset → arahkan ke login.
 function ResetForm() {
@@ -29,29 +30,28 @@ function ResetForm() {
   useEffect(() => {
     setReady(true);
   }, []);
-  const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     if (!isEmail(email) || !isStrongPassword(password) || password !== confirm) {
-      setError(t('Periksa kembali email dan kata sandi baru.', 'Please check the email and the new password.'));
+      toastWarn(t('Periksa kembali email dan kata sandi baru', 'Please check the email and the new password'));
       return;
     }
     setBusy(true);
-    setError('');
     setErrors({});
     try {
       await api('/auth/password/reset', {
         method: 'POST',
         body: { token, email, password, passwordConfirmation: confirm },
       });
+      toastOk(t('Kata sandi diganti', 'Password updated'));
       router.replace('/login?reset=1');
     } catch (err) {
       const fe = fieldErrors(err);
       setErrors(fe);
-      setError(fe.token || errorMessage(err, t('Kata sandi gagal diatur ulang.', 'Password reset failed.')));
+      toastError(fe.token || errorMessage(err, t('Kata sandi gagal diatur ulang.', 'Password reset failed.')));
       setBusy(false);
     }
   }
@@ -69,7 +69,6 @@ function ResetForm() {
 
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
-      {error && <p className={styles.error} role="alert"><Icon name="close" size={16} /> {error}</p>}
       <label className={styles.field}>
         <span>Email</span>
         <input name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!emailError(email, lang)} className={emailError(email, lang) ? styles.invalid : undefined} />

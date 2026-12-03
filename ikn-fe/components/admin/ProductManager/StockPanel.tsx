@@ -14,6 +14,7 @@ import { stockMovementLabels, type AdminProduct, type StockSummary } from '@/lib
 import { formatDateTime, formatNumber } from '@/lib/format';
 import Select from '@/components/Select';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 interface StockPanelProps {
   product: AdminProduct;
@@ -36,7 +37,6 @@ export default function StockPanel({ product, onClose, onChanged }: StockPanelPr
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -61,29 +61,32 @@ export default function StockPanel({ product, onClose, onChanged }: StockPanelPr
     if (saving) return;
     const amount = Number(qty);
     if (!Number.isInteger(amount) || amount === 0) {
-      setFormError(t('Jumlah harus bilangan bulat selain 0.', 'Quantity must be a non-zero integer.'));
+      const message = t('Jumlah harus bilangan bulat selain 0.', 'Quantity must be a non-zero integer.');
+      setFormError(message);
+      toastWarn(t('Periksa jumlah', 'Check the quantity'), message);
       return;
     }
     if (type === 'in' && amount < 0) {
-      setFormError(t('Stok masuk harus positif; gunakan "Penyesuaian" untuk mengurangi.', 'Stock in must be positive; use "Adjustment" to reduce.'));
+      const message = t('Stok masuk harus positif; gunakan "Penyesuaian" untuk mengurangi.', 'Stock in must be positive; use "Adjustment" to reduce.');
+      setFormError(message);
+      toastWarn(t('Periksa jumlah', 'Check the quantity'), message);
       return;
     }
     setSaving(true);
     setFormError('');
-    setNotice('');
     try {
       await api(`/admin/products/${product.id}/stock`, { method: 'POST', body: { type, qty: amount, note: note.trim() || null } });
       setQty('');
       setNote('');
       setPage(1);
-      setNotice(t('Mutasi stok tercatat.', 'Stock movement recorded.'));
+      toastOk(t('Mutasi stok tercatat', 'Stock movement recorded'), `${tr(product.name, lang)}: ${amount > 0 ? '+' : ''}${formatNumber(amount, lang)} ${product.unit}`);
       onChanged();
       await load();
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
-        setFormError(Object.values(err.errors)[0]?.[0] || err.message);
+        toastError(Object.values(err.errors)[0]?.[0] || err.message);
       } else {
-        setFormError(errorMessage(err));
+        toastError(err);
       }
     } finally {
       setSaving(false);
@@ -137,11 +140,6 @@ export default function StockPanel({ product, onClose, onChanged }: StockPanelPr
           {formError && (
             <p className="admin-form-error" role="alert">
               {formError}
-            </p>
-          )}
-          {notice && (
-            <p className="admin-toast" role="status">
-              {notice}
             </p>
           )}
           <div className="admin-modal-actions" style={{ borderTop: 0, paddingTop: 0 }}>

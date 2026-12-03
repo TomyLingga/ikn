@@ -14,6 +14,7 @@ import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
 import { FileLink } from '@/components/FileViewer';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 type MenuLocation = 'header' | 'footer';
 
@@ -73,7 +74,6 @@ export default function AdminNavigation() {
   const [menus, setMenus] = useState<Record<MenuLocation, MenuNode[]>>({ header: [], footer: [] });
   const [menuTab, setMenuTab] = useState<MenuLocation>('header');
   const [menuErrors, setMenuErrors] = useState<FieldErrors>({});
-  const [menuError, setMenuError] = useState('');
   const [savingMenu, setSavingMenu] = useState(false);
   const [dirty, setDirty] = useState<Record<MenuLocation, boolean>>({ header: false, footer: false });
 
@@ -82,12 +82,10 @@ export default function AdminNavigation() {
   const [editingDocId, setEditingDocId] = useState<number | null>(null);
   const [docForm, setDocForm] = useState<DocLinkForm>(() => emptyDocForm('wbs'));
   const [docErrors, setDocErrors] = useState<FieldErrors>({});
-  const [docError, setDocError] = useState('');
   const [savingDoc, setSavingDoc] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     setError('');
@@ -111,12 +109,6 @@ export default function AdminNavigation() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   // Doc-link categories: header top-level keys plus the fixed "wbs" category.
   const categories = useMemo(() => {
     const keys = menus.header.map((item) => item.key?.trim() ?? '').filter((key) => key !== '');
@@ -131,7 +123,6 @@ export default function AdminNavigation() {
   async function saveMenu(location: MenuLocation) {
     if (savingMenu) return;
     setSavingMenu(true);
-    setMenuError('');
     setMenuErrors({});
     try {
       const saved = await api<MenuData>(`/admin/menus/${location}`, {
@@ -140,14 +131,10 @@ export default function AdminNavigation() {
       });
       setMenus((current) => ({ ...current, [location]: saved.items }));
       setDirty((current) => ({ ...current, [location]: false }));
-      setNotice(location === 'header' ? t('Menu header tersimpan.', 'Header menu saved.') : t('Menu footer tersimpan.', 'Footer menu saved.'));
+      toastOk(location === 'header' ? t('Menu header disimpan', 'Header menu saved') : t('Menu footer disimpan', 'Footer menu saved'));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setMenuErrors(err.errors);
-        setMenuError(err.message);
-      } else {
-        setMenuError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setMenuErrors(err.errors);
+      toastError(err);
     } finally {
       setSavingMenu(false);
     }
@@ -157,7 +144,6 @@ export default function AdminNavigation() {
     setEditingDocId(row ? row.id : null);
     setDocForm(row ? docFormFromRow(row) : { ...emptyDocForm(categories[0] ?? 'wbs'), sortOrder: docLinks.length });
     setDocErrors({});
-    setDocError('');
     setDocFormOpen(true);
   }
 
@@ -170,7 +156,6 @@ export default function AdminNavigation() {
     event.preventDefault();
     if (savingDoc) return;
     setSavingDoc(true);
-    setDocError('');
     setDocErrors({});
     try {
       if (editingDocId) {
@@ -178,41 +163,38 @@ export default function AdminNavigation() {
       } else {
         await api('/admin/navigation/doc-links', { method: 'POST', body: docPayload(docForm) });
       }
+      toastOk(editingDocId ? t('Tautan dokumen diperbarui', 'Document link updated') : t('Tautan dokumen ditambahkan', 'Document link added'), tr(docForm.label, lang));
       setDocLinks(await api<DocLinkData[]>('/admin/navigation/doc-links'));
       closeDocForm();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setDocErrors(err.errors);
-        setDocError(err.message);
-      } else {
-        setDocError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setDocErrors(err.errors);
+      toastError(err);
     } finally {
       setSavingDoc(false);
     }
   }
 
   async function toggleDoc(row: DocLinkData) {
-    setError('');
     try {
       await api(`/admin/navigation/doc-links/${row.id}`, {
         method: 'PUT',
         body: docPayload({ ...docFormFromRow(row), isActive: !row.isActive }),
       });
+      toastOk(row.isActive ? t('Tautan dokumen dinonaktifkan', 'Document link deactivated') : t('Tautan dokumen diaktifkan', 'Document link activated'), tr(row.label, lang));
       setDocLinks(await api<DocLinkData[]>('/admin/navigation/doc-links'));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function removeDoc(row: DocLinkData) {
     if (!await confirmDialog(t(`Hapus tautan dokumen "${tr(row.label, lang)}"?`, `Delete document link "${tr(row.label, lang)}"?`))) return;
-    setError('');
     try {
       await api(`/admin/navigation/doc-links/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Tautan dokumen dihapus', 'Document link deleted'), tr(row.label, lang));
       setDocLinks(await api<DocLinkData[]>('/admin/navigation/doc-links'));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -281,11 +263,6 @@ export default function AdminNavigation() {
         )}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <AdminCard
@@ -305,12 +282,6 @@ export default function AdminNavigation() {
             </button>
           ))}
         </div>
-
-        {menuError && (
-          <p className="form-error" role="alert">
-            {menuError}
-          </p>
-        )}
 
         {loading ? (
           <div className="admin-empty admin-loading"><Spinner block size={30} label={t('Memuat menu...', 'Loading menus...')} /></div>
@@ -350,11 +321,6 @@ export default function AdminNavigation() {
       {docFormOpen && (
         <AdminModal title={editingDocId ? t('Edit tautan dokumen', 'Edit document link') : t('Tambah tautan dokumen', 'Add document link')} onClose={closeDocForm} width={880}>
           <form className="admin-form" onSubmit={(event) => void submitDoc(event)}>
-            {docError && (
-              <p className="form-error" role="alert">
-                {docError}
-              </p>
-            )}
             <I18nInput
               label="Label"
               value={docForm.label}

@@ -187,18 +187,6 @@
 
 .reset:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-.notice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--ok-tint);
-  color: var(--ok);
-  font-size: 0.9rem;
-}
-
 /* ---- Kartu pesanan ---- */
 .list {
   display: flex;

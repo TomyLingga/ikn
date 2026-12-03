@@ -21,6 +21,7 @@ import {
 import { formatDateTime } from '@/lib/format';
 import type { Lang } from '@/lib/types';
 import { confirmDialog } from '@/components/ConfirmDialog';
+import { toastError, toastOk } from '@/components/Toast';
 import Select from '@/components/Select';
 
 type PageStatus = PageData['status'];
@@ -69,10 +70,8 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
   const [types, setTypes] = useState<SectionTypesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [meta, setMeta] = useState<MetaForm | null>(null);
   const [metaErrors, setMetaErrors] = useState<FieldErrors>({});
-  const [metaError, setMetaError] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const [editing, setEditing] = useState<PageSection | null>(null);
@@ -102,11 +101,10 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  const sectionName = (section: PageSection) => {
+    const def = types?.types[section.type];
+    return def ? tr(def.name, lang) : section.type;
+  };
 
   function replaceSection(section: PageSection) {
     setPage((current) =>
@@ -118,7 +116,6 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
     event.preventDefault();
     if (!page || !meta || savingMeta) return;
     setSavingMeta(true);
-    setMetaError('');
     setMetaErrors({});
     const body: Record<string, unknown> = {
       title: meta.title,
@@ -130,14 +127,10 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
       const updated = await api<PageData>(`/admin/pages/${page.id}`, { method: 'PUT', body });
       setPage(updated);
       setMeta(metaFromPage(updated));
-      setNotice(t('Pengaturan halaman tersimpan.', 'Page settings saved.'));
+      toastOk(t('Pengaturan halaman disimpan', 'Page settings saved'), tr(updated.title, lang));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setMetaErrors(err.errors);
-        setMetaError(err.message);
-      } else {
-        setMetaError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setMetaErrors(err.errors);
+      toastError(err);
     } finally {
       setSavingMeta(false);
     }
@@ -145,15 +138,15 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
 
   async function toggleVisible(section: PageSection) {
     setBusy(section.id);
-    setError('');
     try {
       const updated = await api<PageSection>(`/admin/sections/${section.id}`, {
         method: 'PUT',
         body: { isVisible: !section.isVisible },
       });
       replaceSection(updated);
+      toastOk(section.isVisible ? t('Section disembunyikan', 'Section hidden') : t('Section ditampilkan', 'Section shown'), sectionName(section));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(null);
     }
@@ -168,29 +161,27 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
     if (id === undefined) return;
     ids.splice(target, 0, id);
     setBusy(id);
-    setError('');
     try {
       const updated = await api<PageData>(`/admin/pages/${page.id}/sections/reorder`, { method: 'PUT', body: { ids } });
       setPage({ ...updated, isProtected: page.isProtected });
+      toastOk(t('Urutan section disimpan', 'Section order saved'));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(null);
     }
   }
 
   async function removeSection(section: PageSection) {
-    const def = types?.types[section.type];
-    const name = def ? tr(def.name, lang) : section.type;
+    const name = sectionName(section);
     if (!await confirmDialog(t(`Hapus section "${name}"? Isinya tidak bisa dikembalikan.`, `Delete section "${name}"? Its content cannot be restored.`))) return;
     setBusy(section.id);
-    setError('');
     try {
       await api(`/admin/sections/${section.id}`, { method: 'DELETE' });
       setPage((current) => (current ? { ...current, sections: current.sections.filter((s) => s.id !== section.id) } : current));
-      setNotice(t('Section dihapus.', 'Section deleted.'));
+      toastOk(t('Section dihapus', 'Section deleted'), name);
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(null);
     }
@@ -293,11 +284,6 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
         </p>
       )}
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <div className="cms-editor-grid">
@@ -385,11 +371,6 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
         <aside>
           <AdminCard title={t('Pengaturan halaman', 'Page settings')}>
             <form className="admin-form" onSubmit={(event) => void saveMeta(event)}>
-              {metaError && (
-                <p className="form-error" role="alert">
-                  {metaError}
-                </p>
-              )}
               <I18nInput
                 label={t('Judul halaman', 'Page title')}
                 value={meta.title}
@@ -464,7 +445,6 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
               onSaved={(saved) => {
                 replaceSection(saved);
                 setEditing(null);
-                setNotice(t('Isi section tersimpan.', 'Section content saved.'));
               }}
               onCancel={() => setEditing(null)}
             />
@@ -535,7 +515,6 @@ export default function AdminPageEditor({ params }: { params: { id: string } }) 
             onSaved={(saved) => {
               setPage((current) => (current ? { ...current, sections: [...current.sections, saved] } : current));
               setCreating(null);
-              setNotice(t('Section ditambahkan.', 'Section added.'));
             }}
             onCancel={() => setCreating(null)}
           />

@@ -10,6 +10,7 @@ import { tr, type PostDetail, type PostSummary } from '@/lib/cms';
 import { formatDate } from '@/lib/format';
 import { formFromPost, toPayload } from './newsForm';
 import { confirmDialog } from '@/components/ConfirmDialog';
+import { toastError, toastOk } from '@/components/Toast';
 
 // News list: GET /admin/news[?q=]. Writing happens in /admin/news/{id|new}.
 export default function AdminNews() {
@@ -19,7 +20,6 @@ export default function AdminNews() {
   const [rows, setRows] = useState<PostSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
 
@@ -39,41 +39,33 @@ export default function AdminNews() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function runSearch() {
     setLoading(true);
     setQuery(search.trim());
   }
 
   async function togglePublished(row: PostSummary) {
-    setError('');
     try {
       const detail = await api<PostDetail>(`/admin/news/${row.id}`);
       await api(`/admin/news/${row.id}`, {
         method: 'PUT',
         body: toPayload({ ...formFromPost(detail), isPublished: !detail.isPublished }),
       });
-      setNotice(detail.isPublished ? t('Berita dijadikan draf.', 'Post set to draft.') : t('Berita diterbitkan.', 'Post published.'));
+      toastOk(detail.isPublished ? t('Berita dijadikan draf', 'Post set to draft') : t('Berita diterbitkan', 'Post published'), tr(row.title, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: PostSummary) {
     if (!await confirmDialog(t(`Hapus berita "${tr(row.title, lang)}"?`, `Delete post "${tr(row.title, lang)}"?`))) return;
-    setError('');
     try {
       await api(`/admin/news/${row.id}`, { method: 'DELETE' });
-      setNotice(t('Berita dihapus.', 'Post deleted.'));
+      toastOk(t('Berita dihapus', 'Post deleted'), tr(row.title, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -170,11 +162,6 @@ export default function AdminNews() {
         </span>
       </div>
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <DataTable

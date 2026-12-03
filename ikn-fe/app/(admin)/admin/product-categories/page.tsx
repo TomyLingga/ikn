@@ -13,6 +13,7 @@ import { hasMonthToken, renderTemplate, templateError, templateErrorText } from 
 import type { Category, InvoiceStyle } from '@/lib/types';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 interface CategoryForm {
   name: I18n;
@@ -103,7 +104,6 @@ export default function AdminProductCategories() {
   const [rows, setRows] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
   const [form, setForm] = useState<CategoryForm>(() => emptyForm(0));
@@ -125,12 +125,6 @@ export default function AdminProductCategories() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   function openForm(row: Category | null) {
     setEditing(row);
@@ -165,6 +159,7 @@ export default function AdminProductCategories() {
     if (Object.keys(localErrors).length > 0) {
       setFormErrors(localErrors);
       setFormError(t('Periksa pola nomor invoice.', 'Check the invoice number patterns.'));
+      toastWarn(t('Periksa pola nomor invoice', 'Check the invoice number patterns'));
       return;
     }
     setSaving(true);
@@ -176,43 +171,41 @@ export default function AdminProductCategories() {
       } else {
         await api('/admin/categories', { method: 'POST', body: toPayload(form) });
       }
+      toastOk(editing ? t('Kategori diperbarui', 'Category updated') : t('Kategori ditambahkan', 'Category added'), tr(form.name, lang));
       await refresh();
-      setNotice(editing ? t('Kategori diperbarui.', 'Category updated.') : t('Kategori ditambahkan.', 'Category added.'));
       setFormOpen(false);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleActive(row: Category) {
-    setError('');
     try {
       await api(`/admin/categories/${row.id}`, { method: 'PUT', body: toPayload({ ...formFromRow(row), isActive: !row.isActive }) });
+      toastOk(row.isActive ? t('Kategori dinonaktifkan', 'Category deactivated') : t('Kategori diaktifkan', 'Category activated'), tr(row.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: Category) {
     if (!await confirmDialog(t(`Hapus kategori "${tr(row.name, lang)}"?`, `Delete category "${tr(row.name, lang)}"?`))) return;
-    setError('');
     try {
       await api(`/admin/categories/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Kategori dihapus', 'Category deleted'), tr(row.name, lang));
       await refresh();
-      setNotice(t('Kategori dihapus.', 'Category deleted.'));
     } catch (err) {
       if (err instanceof ApiError && err.code === 'CATEGORY_IN_USE') {
-        setError(t(`Kategori "${tr(row.name, lang)}" masih dipakai ${row.productCount} produk (termasuk yang diarsipkan). Pindahkan produknya dulu atau nonaktifkan kategori.`, `Category "${tr(row.name, lang)}" is still used by ${row.productCount} products (including archived). Move the products first or deactivate the category.`));
+        toastError(
+          t(`Kategori "${tr(row.name, lang)}" masih dipakai ${row.productCount} produk (termasuk yang diarsipkan). Pindahkan produknya dulu atau nonaktifkan kategori.`, `Category "${tr(row.name, lang)}" is still used by ${row.productCount} products (including archived). Move the products first or deactivate the category.`),
+          t('Kategori tidak bisa dihapus', 'Category cannot be deleted'),
+        );
       } else {
-        setError(errorMessage(err));
+        toastError(err);
       }
     }
   }
@@ -305,11 +298,6 @@ export default function AdminProductCategories() {
         action={{ label: t('Tambah kategori', 'Add category'), icon: 'plus', onClick: () => openForm(null) }}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <DataTable columns={columns} rows={rows} loading={loading} empty={loading ? t('Memuat kategori...', 'Loading categories...') : t('Belum ada kategori.', 'No categories yet.')} />

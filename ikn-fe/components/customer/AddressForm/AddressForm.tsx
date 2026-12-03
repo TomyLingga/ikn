@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic';
 import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import type { CustomerAddress, CustomerAddressInput, GeoResult, Region, RegionLevel } from '@/lib/types';
 import Select from '@/components/Select';
 
@@ -178,7 +179,6 @@ export default function AddressForm({ initial, onSaved, onCancel, defaults, subm
 
   // ---- Simpan ----
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -186,10 +186,10 @@ export default function AddressForm({ initial, onSaved, onCancel, defaults, subm
     if (busy) return;
     if (!isPhone(form.phone)) {
       setErrors({ phone: validationText.phone[lang] });
+      toastWarn(validationText.phone[lang]);
       return;
     }
     setBusy(true);
-    setError('');
     setErrors({});
     const body: CustomerAddressInput = {
       ...form,
@@ -200,10 +200,11 @@ export default function AddressForm({ initial, onSaved, onCancel, defaults, subm
       const saved = initial
         ? await api<CustomerAddress>(`/customer/addresses/${initial.id}`, { method: 'PUT', body })
         : await api<CustomerAddress>('/customer/addresses', { method: 'POST', body });
+      toastOk(t('Alamat disimpan', 'Address saved'), saved.label);
       onSaved(saved);
     } catch (err) {
       setErrors(fieldErrors(err));
-      setError(errorMessage(err, t('Alamat gagal disimpan.', 'Address could not be saved.')));
+      toastError(errorMessage(err, t('Alamat gagal disimpan.', 'Address could not be saved.')));
     } finally {
       setBusy(false);
     }
@@ -335,8 +336,6 @@ export default function AddressForm({ initial, onSaved, onCancel, defaults, subm
           <span>{t('Jadikan alamat utama', 'Set as default address')}</span>
         </label>
       </div>
-
-      {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="address-actions" style={{ borderTop: 0, paddingTop: 0 }}>
         <button type="submit" className="btn btn-solid btn-sm" disabled={busy}>

@@ -12,6 +12,7 @@ import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
 import type { Currency } from '@/lib/types';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface BankForm {
   bankName: string;
@@ -64,7 +65,6 @@ export default function AdminBankAccounts() {
   const [editing, setEditing] = useState<BankAccountRow | null>(null);
   const [form, setForm] = useState<BankForm>(() => emptyForm(0));
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -86,7 +86,6 @@ export default function AdminBankAccounts() {
     setEditing(row);
     setForm(row ? formFromRow(row) : emptyForm(rows.length));
     setFormErrors({});
-    setFormError('');
     setFormOpen(true);
   }
 
@@ -94,7 +93,6 @@ export default function AdminBankAccounts() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     const body = {
       ...form,
@@ -108,41 +106,39 @@ export default function AdminBankAccounts() {
     try {
       if (editing) {
         await api(`/admin/bank-accounts/${editing.id}`, { method: 'PUT', body });
+        toastOk(t('Rekening diperbarui', 'Bank account updated'), `${body.bankName} ${body.accountNumber}`);
       } else {
         await api('/admin/bank-accounts', { method: 'POST', body });
+        toastOk(t('Rekening ditambahkan', 'Bank account added'), `${body.bankName} ${body.accountNumber}`);
       }
       await refresh();
       setFormOpen(false);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleActive(row: BankAccountRow) {
-    setError('');
     try {
       await api(`/admin/bank-accounts/${row.id}`, { method: 'PUT', body: { ...formFromRow(row), isActive: !row.isActive } });
+      toastOk(row.isActive ? t('Rekening dinonaktifkan', 'Bank account deactivated') : t('Rekening diaktifkan', 'Bank account activated'), `${row.bankName} ${row.accountNumber}`);
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: BankAccountRow) {
     if (!await confirmDialog(t(`Hapus rekening ${row.bankName} ${row.accountNumber}?`, `Delete account ${row.bankName} ${row.accountNumber}?`))) return;
-    setError('');
     try {
       await api(`/admin/bank-accounts/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Rekening dihapus', 'Bank account deleted'), `${row.bankName} ${row.accountNumber}`);
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -198,11 +194,6 @@ export default function AdminBankAccounts() {
       {formOpen && (
         <AdminModal title={editing ? t('Edit rekening', 'Edit account') : t('Tambah rekening', 'Add account')} onClose={() => setFormOpen(false)} small>
           <form className="admin-form" onSubmit={(e) => void submit(e)}>
-            {formError && (
-              <p className="admin-form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <label>
               <span className="field-label">{t('Nama bank', 'Bank name')} *</span>
               <input value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} placeholder="Bank BCA" required />

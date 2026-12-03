@@ -11,6 +11,7 @@ import { emptyI18n, tr, type GalleryItemData, type I18n, type MediaSummary } fro
 import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 type GalleryType = GalleryItemData['type'];
 
@@ -66,7 +67,6 @@ export default function AdminGallery() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<GalleryForm>(emptyForm);
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -88,7 +88,6 @@ export default function AdminGallery() {
     setEditingId(row ? row.id : null);
     setForm(row ? formFromRow(row) : { ...emptyForm(), sortOrder: rows.length });
     setFormErrors({});
-    setFormError('');
     setFormOpen(true);
   }
 
@@ -101,49 +100,46 @@ export default function AdminGallery() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     try {
       if (editingId) {
         await api(`/admin/gallery/${editingId}`, { method: 'PUT', body: toPayload(form) });
+        toastOk(t('Item galeri diperbarui', 'Gallery item updated'), tr(form.title, lang));
       } else {
         await api('/admin/gallery', { method: 'POST', body: toPayload(form) });
+        toastOk(t('Item galeri ditambahkan', 'Gallery item added'), tr(form.title, lang));
       }
       await refresh();
       closeForm();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
   }
 
   async function togglePublished(row: GalleryItemData) {
-    setError('');
     try {
       await api(`/admin/gallery/${row.id}`, {
         method: 'PUT',
         body: toPayload({ ...formFromRow(row), isPublished: !row.isPublished }),
       });
+      toastOk(row.isPublished ? t('Item galeri disembunyikan', 'Gallery item hidden') : t('Item galeri ditampilkan', 'Gallery item shown'), tr(row.title, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: GalleryItemData) {
     if (!await confirmDialog(t(`Hapus item galeri "${tr(row.title, lang)}"?`, `Delete gallery item "${tr(row.title, lang)}"?`))) return;
-    setError('');
     try {
       await api(`/admin/gallery/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Item galeri dihapus', 'Gallery item deleted'), tr(row.title, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -214,11 +210,6 @@ export default function AdminGallery() {
       {formOpen && (
         <AdminModal title={editingId ? t('Edit item galeri', 'Edit gallery item') : t('Tambah item galeri', 'Add gallery item')} onClose={closeForm}>
           <form className="admin-form" onSubmit={(event) => void submit(event)}>
-            {formError && (
-              <p className="form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <I18nInput
               label={t('Judul', 'Title')}
               value={form.title}

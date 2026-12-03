@@ -8,7 +8,8 @@ import Youtube from '@tiptap/extension-youtube';
 import TextAlign from '@tiptap/extension-text-align';
 import { Placeholder } from '@tiptap/extensions';
 import { useLang } from '@/components/LanguageProvider';
-import { errorMessage, uploadMedia } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
+import { uploadMedia } from '@/lib/api';
 import { MediaLibraryModal } from './MediaPicker';
 
 // WYSIWYG editor (TipTap v3) that produces HTML inside the server whitelist:
@@ -169,8 +170,9 @@ export default function RichTextEditor({
     try {
       const media = await uploadMedia(file, collection);
       insertImage(media.url, stripExtension(media.originalName || file.name));
+      toastOk(t('Gambar diunggah', 'Image uploaded'), media.originalName || file.name);
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setUploading(false);
     }
@@ -184,7 +186,10 @@ export default function RichTextEditor({
     if (!src) return;
     setError('');
     const inserted = editor.chain().focus().setYoutubeVideo({ src }).run();
-    if (!inserted) setError(t('URL YouTube tidak dikenali.', 'Unrecognised YouTube URL.'));
+    if (!inserted) {
+      setError(t('URL YouTube tidak dikenali.', 'Unrecognised YouTube URL.'));
+      toastWarn(t('URL YouTube tidak dikenali', 'Unrecognised YouTube URL'));
+    }
   }
 
   function clearFormatting() {

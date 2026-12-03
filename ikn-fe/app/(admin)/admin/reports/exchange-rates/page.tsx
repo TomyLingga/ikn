@@ -14,6 +14,7 @@ import { api, ApiError, errorMessage } from '@/lib/api';
 import { exchangeRateSourceLabels, isoDate, type ExchangeRatePoint, type ExchangeRateSummary } from '@/lib/admin';
 import { formatDate, formatDateTime, formatIDR } from '@/lib/format';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 // Rentang grafik (segmented control). Disimpan di URL (?range=3m) agar bisa dibagikan, dan di localStorage sebagai
 // pilihan terakhir admin bila URL tidak membawa range.
@@ -58,7 +59,6 @@ export default function AdminExchangeRates() {
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({ date: '', rate: '' });
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState('');
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
   const requestId = useRef(0);
 
@@ -111,7 +111,6 @@ export default function AdminExchangeRates() {
 
   function openForm() {
     setForm({ date: isoDate(new Date()), rate: '' });
-    setFormError('');
     setFormErrors({});
     setFormOpen(true);
   }
@@ -120,19 +119,15 @@ export default function AdminExchangeRates() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     try {
       await api('/admin/exchange-rates', { method: 'POST', body: { date: form.date, rate: Number(form.rate) } });
+      toastOk(t('Kurs manual disimpan', 'Manual rate saved'), `${formatDate(form.date, lang)} · ${formatIDR(Number(form.rate))}`);
       setFormOpen(false);
       await load(activeRange.months);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -314,11 +309,6 @@ export default function AdminExchangeRates() {
       {formOpen && (
         <AdminModal title={t('Tambah kurs manual', 'Add manual rate')} onClose={() => setFormOpen(false)} small>
           <form className="admin-form" onSubmit={(e) => void submit(e)}>
-            {formError && (
-              <p className="admin-form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <label>
               <span className="field-label">{t('Tanggal', 'Date')} *</span>
               <input type="date" max={isoDate(new Date())} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />

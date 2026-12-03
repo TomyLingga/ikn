@@ -46,7 +46,7 @@ function toneFor(type: string): ToastTone {
   if (/(cancelled|expired|rejected)$/.test(type)) return 'danger';
   if (/(accepted|completed|approved|delivered|received|picked_up)$/.test(type)) return 'success';
   if (type === 'order.payment_reminder') return 'warning';
-  return 'info';
+  return 'brand';
 }
 
 // Ikon per jenis notifikasi (awalan `type` dari API).

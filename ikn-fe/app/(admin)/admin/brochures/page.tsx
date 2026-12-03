@@ -11,6 +11,7 @@ import { emptyI18n, tr, type BrochureData, type I18n, type MediaSummary } from '
 import { confirmDialog } from '@/components/ConfirmDialog';
 import { FileLink } from '@/components/FileViewer';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface BrochureForm {
   title: I18n;
@@ -59,7 +60,6 @@ export default function AdminBrochures() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<BrochureForm>(emptyForm);
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -81,7 +81,6 @@ export default function AdminBrochures() {
     setEditingId(row ? row.id : null);
     setForm(row ? formFromRow(row) : { ...emptyForm(), sortOrder: rows.length });
     setFormErrors({});
-    setFormError('');
     setFormOpen(true);
   }
 
@@ -94,49 +93,46 @@ export default function AdminBrochures() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     try {
       if (editingId) {
         await api(`/admin/brochures/${editingId}`, { method: 'PUT', body: toPayload(form) });
+        toastOk(t('Brosur diperbarui', 'Brochure updated'), tr(form.title, lang));
       } else {
         await api('/admin/brochures', { method: 'POST', body: toPayload(form) });
+        toastOk(t('Brosur ditambahkan', 'Brochure added'), tr(form.title, lang));
       }
       await refresh();
       closeForm();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
   }
 
   async function togglePublished(row: BrochureData) {
-    setError('');
     try {
       await api(`/admin/brochures/${row.id}`, {
         method: 'PUT',
         body: toPayload({ ...formFromRow(row), isPublished: !row.isPublished }),
       });
+      toastOk(row.isPublished ? t('Brosur disembunyikan', 'Brochure hidden') : t('Brosur ditampilkan', 'Brochure shown'), tr(row.title, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: BrochureData) {
     if (!await confirmDialog(t(`Hapus brosur "${tr(row.title, lang)}"?`, `Delete brochure "${tr(row.title, lang)}"?`))) return;
-    setError('');
     try {
       await api(`/admin/brochures/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Brosur dihapus', 'Brochure deleted'), tr(row.title, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -195,11 +191,6 @@ export default function AdminBrochures() {
       {formOpen && (
         <AdminModal title={editingId ? t('Edit brosur', 'Edit brochure') : t('Tambah brosur', 'Add brochure')} onClose={closeForm} width={880}>
           <form className="admin-form" onSubmit={(event) => void submit(event)}>
-            {formError && (
-              <p className="form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <I18nInput
               label={t('Judul brosur', 'Brochure title')}
               value={form.title}

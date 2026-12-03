@@ -7,6 +7,7 @@ import AddressForm from '@/components/customer/AddressForm';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage } from '@/lib/api';
+import { toastError, toastOk } from '@/components/Toast';
 import type { CustomerAddress } from '@/lib/types';
 import { confirmDialog } from '@/components/ConfirmDialog';
 
@@ -27,7 +28,6 @@ export default function CustomerAddresses() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -45,23 +45,24 @@ export default function CustomerAddresses() {
     void reload();
   }, [reload]);
 
-  async function mutate(action: () => Promise<unknown>) {
+  async function mutate(action: () => Promise<unknown>, okTitle: string, okBody?: string) {
     setBusy(true);
-    setError(null);
     try {
       await action();
       await reload();
+      toastOk(okTitle, okBody);
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
   }
 
-  const setPrimary = (id: number) => mutate(() => api(`/customer/addresses/${id}/primary`, { method: 'PUT' }));
-  const removeAddress = async (id: number) => {
+  const setPrimary = (address: CustomerAddress) =>
+    mutate(() => api(`/customer/addresses/${address.id}/primary`, { method: 'PUT' }), t('Alamat utama diganti', 'Default address updated'), address.label);
+  const removeAddress = async (address: CustomerAddress) => {
     if (!await confirmDialog(t('Hapus alamat ini?', 'Delete this address?'))) return;
-    void mutate(() => api(`/customer/addresses/${id}`, { method: 'DELETE' }));
+    void mutate(() => api(`/customer/addresses/${address.id}`, { method: 'DELETE' }), t('Alamat dihapus', 'Address deleted'), address.label);
   };
 
   if (loading) return <p className="form-note"><Spinner label={t('Memuat alamat…', 'Loading addresses…')} /></p>;
@@ -78,8 +79,6 @@ export default function CustomerAddresses() {
           <Icon name={showForm ? 'close' : 'plus'} size={17} /> {showForm ? t('Batal', 'Cancel') : t('Tambah alamat', 'Add address')}
         </button>
       </div>
-
-      {error && <p className="form-error" role="alert" style={{ marginBottom: 14 }}>{error}</p>}
 
       {showForm && (
         <AddressForm
@@ -119,9 +118,9 @@ export default function CustomerAddresses() {
                   </a>
                 )}
                 <div className="address-actions">
-                  {!address.isDefault && <button type="button" className="link" onClick={() => setPrimary(address.id)} disabled={busy}>{t('Jadikan utama', 'Set as default')}</button>}
+                  {!address.isDefault && <button type="button" className="link" onClick={() => setPrimary(address)} disabled={busy}>{t('Jadikan utama', 'Set as default')}</button>}
                   <button type="button" className="link" onClick={() => { setEditingId(address.id); setShowForm(false); }} disabled={busy}>{t('Ubah', 'Edit')}</button>
-                  <button type="button" className="link address-remove" onClick={() => removeAddress(address.id)} disabled={busy}>{t('Hapus', 'Delete')}</button>
+                  <button type="button" className="link address-remove" onClick={() => removeAddress(address)} disabled={busy}>{t('Hapus', 'Delete')}</button>
                 </div>
               </>
             )}

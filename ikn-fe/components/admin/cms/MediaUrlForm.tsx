@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import Select from '@/components/Select';
 import { useLang } from '@/components/LanguageProvider';
-import { api, errorMessage } from '@/lib/api';
+import { toastError, toastOk } from '@/components/Toast';
+import { api } from '@/lib/api';
 import type { MediaItem } from '@/lib/cms';
 
 export type MediaUrlKind = 'auto' | 'image' | 'video';
@@ -28,19 +29,18 @@ export default function MediaUrlForm({
   const [name, setName] = useState('');
   const [chosen, setChosen] = useState<MediaUrlKind>(kind);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
 
   async function submit() {
     if (!url.trim() || busy) return;
     setBusy(true);
-    setError('');
     try {
       const media = await api<MediaItem>('/admin/media/url', { method: 'POST', body: { url: url.trim(), kind: chosen, name: name.trim() || undefined, collection } });
       setUrl('');
       setName('');
+      toastOk(t('Media ditambahkan dari URL', 'Media added from URL'), media.originalName);
       onDone(media);
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -85,7 +85,6 @@ export default function MediaUrlForm({
           'YouTube, Vimeo, Google Drive, or a direct image/video file link. Google Drive files must be shared with "Anyone with the link"; Drive videos cannot autoplay as backgrounds, use YouTube for background videos.',
         )}
       </small>
-      {error && <small className="cms-field-error">{error}</small>}
       <div className="media-url-actions">
         <button type="button" className="btn btn-solid btn-sm" onClick={() => void submit()} disabled={busy || !url.trim()}>
           {busy ? t('Menyimpan…', 'Saving…') : t('Simpan tautan', 'Save link')}

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import Icon from '@/components/Icon';
+import { toastOk } from '@/components/Toast';
 import StatusBadge from '@/components/StatusBadge';
 import StarRating from '@/components/StarRating';
 import { useCart, isSellable } from '@/components/CartProvider';
@@ -30,7 +31,6 @@ export default function ProductCard({ product }: { product: Product }) {
   const { customer } = useAuth();
   const { lang } = useLang();
   const shop = useShopPaths();
-  const [added, setAdded] = useState(false);
   const moq = Math.max(1, product.moq || 1);
   const [qty, setQty] = useState(moq);
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
@@ -54,9 +54,9 @@ export default function ProductCard({ product }: { product: Product }) {
   const askSeller = () => openChat({ type: 'product', slug: product.slug, label: name, image: product.image });
 
   function handleAdd() {
-    if (!add(product, portalCard ? clamp(qty) : moq)) return;
-    setAdded(true);
-    window.setTimeout(() => setAdded(false), 1800);
+    const amount = portalCard ? clamp(qty) : moq;
+    if (!add(product, amount)) return;
+    toastOk(t('Ditambahkan ke keranjang', 'Added to cart'), `${name} · ${amount.toLocaleString('id-ID')} ${product.unit}`);
   }
 
   if (portalCard) {
@@ -156,13 +156,13 @@ export default function ProductCard({ product }: { product: Product }) {
                 </div>
                 <button
                   type="button"
-                  className={`pcard-cart ${added ? 'is-added' : ''}`}
+                  className="pcard-cart"
                   aria-label={`${t('Tambah', 'Add')} ${name} ${t('ke keranjang', 'to cart')}`}
                   title={t('Tambah ke keranjang', 'Add to cart')}
                   onClick={handleAdd}
                 >
-                  <Icon name={added ? 'check' : 'bag'} size={17} />
-                  <span>{added ? t('Masuk', 'Added') : t('Keranjang', 'Cart')}</span>
+                  <Icon name="bag" size={17} />
+                  <span>{t('Keranjang', 'Cart')}</span>
                 </button>
               </>
             ) : (
@@ -234,14 +234,14 @@ export default function ProductCard({ product }: { product: Product }) {
             sellable ? (
               <button
                 type="button"
-                className={`pcard-add ${added ? 'is-added' : ''}`}
+                className="pcard-add"
                 aria-label={`${t('Tambah', 'Add')} ${name} ${t('ke keranjang', 'to cart')}`}
                 onClick={(e) => {
                   e.preventDefault();
                   handleAdd();
                 }}
               >
-                <Icon name={added ? 'check' : 'plus'} size={18} />
+                <Icon name="plus" size={18} />
               </button>
             ) : (
               <Link href={href} className="pcard-add pcard-add-view" aria-label={t('Lihat detail', 'View details')}>

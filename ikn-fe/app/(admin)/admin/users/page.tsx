@@ -16,6 +16,7 @@ import { tr, type AdminUserData, type ModuleOption } from '@/lib/cms';
 import { formatDateTime } from '@/lib/format';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 type AdminRole = AdminUserData['role'];
 
@@ -52,7 +53,6 @@ export default function AdminUsers() {
   const [modules, setModules] = useState<ModuleOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<UserForm>(emptyForm);
@@ -97,12 +97,6 @@ export default function AdminUsers() {
     void refresh();
     void loadGuide();
   }, [refresh, loadGuide]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   const moduleName = (code: string) => {
     const found = modules.find((m) => m.code === code);
@@ -157,20 +151,17 @@ export default function AdminUsers() {
       } else {
         if (!form.password) {
           setFormError(t('Kata sandi wajib diisi untuk akun baru.', 'Password is required for new accounts.'));
+          toastWarn(t('Kata sandi belum diisi', 'Password is missing'));
           return;
         }
         await api('/admin/users', { method: 'POST', body });
       }
       setFormOpen(false);
-      setNotice(t('Akun tersimpan.', 'Account saved.'));
+      toastOk(editingId ? t('Akun diperbarui', 'Account updated') : t('Akun ditambahkan', 'Account added'), form.name.trim());
       await refresh();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -181,12 +172,12 @@ export default function AdminUsers() {
       ? t(`Nonaktifkan akun ${user.name}?`, `Deactivate ${user.name}?`)
       : t(`Aktifkan akun ${user.name}?`, `Activate ${user.name}?`);
     if (!await confirmDialog(question)) return;
-    setError('');
     try {
       await api(`/admin/users/${user.id}`, { method: 'PUT', body: { active: !user.active } });
+      toastOk(user.active ? t('Akun dinonaktifkan', 'Account deactivated') : t('Akun diaktifkan', 'Account activated'), user.name);
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -204,9 +195,9 @@ export default function AdminUsers() {
       const saved = await api<HelpGuide>('/admin/help-guide', { method: 'POST', formData });
       setGuide(saved);
       setGuideFile(null);
-      setNotice(t('Pengaturan petunjuk penggunaan tersimpan.', 'Help guide settings saved.'));
+      toastOk(t('Petunjuk penggunaan disimpan', 'Help guide saved'));
     } catch (err) {
-      setGuideError(errorMessage(err));
+      toastError(err);
     } finally {
       setGuideSaving(false);
     }
@@ -270,11 +261,6 @@ export default function AdminUsers() {
         </button>
       </div>
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       {tab === 'users' && isSuperAdmin && (

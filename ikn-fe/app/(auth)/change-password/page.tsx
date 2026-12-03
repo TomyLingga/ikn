@@ -10,6 +10,7 @@ import { useAuth } from '@/components/AuthProvider';
 import PasswordChecklist from '@/components/PasswordChecklist';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, fieldErrors, PASSWORD_CHANGE_PATH } from '@/lib/api';
+import { toastError, toastInfo, toastOk, toastWarn } from '@/components/Toast';
 import { safeRedirect } from '@/lib/safe-redirect';
 import { confirmError, isStrongPassword, validationText } from '@/lib/validation';
 
@@ -33,7 +34,6 @@ function ChangeForm() {
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -46,29 +46,30 @@ function ChangeForm() {
     event.preventDefault();
     if (busy) return;
     if (!isStrongPassword(password)) {
-      setError(validationText.password[lang]);
+      toastWarn(validationText.password[lang]);
       return;
     }
     if (password !== confirm) {
-      setError(validationText.confirm[lang]);
+      toastWarn(validationText.confirm[lang]);
       return;
     }
     setBusy(true);
-    setError('');
     setErrors({});
     try {
       await api('/customer/password/required-change', { method: 'PUT', body: { password, passwordConfirmation: confirm } });
       await refresh();
+      toastOk(t('Kata sandi disimpan', 'Password saved'));
       router.replace(next);
     } catch (err) {
       setErrors(fieldErrors(err));
-      setError(errorMessage(err, t('Kata sandi belum tersimpan.', 'The password was not saved.')));
+      toastError(errorMessage(err, t('Kata sandi belum tersimpan.', 'The password was not saved.')));
       setBusy(false);
     }
   }
 
   async function signOut() {
     await logout().catch(() => undefined);
+    toastInfo(t('Anda sudah keluar', 'You are logged out'));
     router.replace('/login');
   }
 
@@ -78,11 +79,6 @@ function ChangeForm() {
 
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
-      {error && (
-        <p className={styles.error} role="alert">
-          <Icon name="close" size={16} /> {error}
-        </p>
-      )}
       <p>
         {t('Masuk sebagai', 'Signed in as')} <strong>{customer.email}</strong>
       </p>

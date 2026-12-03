@@ -10,6 +10,7 @@ import { useCart } from '@/components/CartProvider';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage } from '@/lib/api';
+import { toastOk } from '@/components/Toast';
 import { tr } from '@/lib/cms';
 import { formatMoney, formatNumber } from '@/lib/format';
 import type { CartItem, QuoteResult } from '@/lib/types';
@@ -94,6 +95,13 @@ export default function CartPage() {
   };
   const allSubtotal = multi ? groups.reduce((n, g) => n + groupSubtotal(g), 0) : subtotal;
 
+  // Ubah jumlah tanpa toast: angka dan subtotal yang berubah sudah menjadi umpan baliknya, dan tombol +/− diklik beruntun.
+  const changeQty = (it: CartItem, qty: number) => updateQty(it.slug, qty);
+  const removeItem = (it: CartItem) => {
+    remove(it.slug);
+    toastOk(t('Produk dihapus dari keranjang', 'Product removed from cart'), tr(it.name, lang));
+  };
+
   const row = (it: CartItem) => {
     const q = quoteItem(it.slug);
     const unitPrice = q?.unitPrice ?? it.unitPrice;
@@ -122,12 +130,12 @@ export default function CartPage() {
           )}
         </div>
         <div className="qty-ctl qty-ctl-sm">
-          <button type="button" onClick={() => updateQty(it.slug, it.qty - 1)} aria-label={t('Kurangi', 'Decrease')} disabled={it.qty <= it.moq}>−</button>
-          <NumberInput min={it.moq} value={it.qty} onChange={(e) => updateQty(it.slug, Number(e.target.value) || it.moq)} aria-label={`${t('Jumlah', 'Quantity')} ${name}`} />
-          <button type="button" onClick={() => updateQty(it.slug, it.qty + 1)} aria-label={t('Tambah', 'Increase')}>+</button>
+          <button type="button" onClick={() => changeQty(it, it.qty - 1)} aria-label={t('Kurangi', 'Decrease')} disabled={it.qty <= it.moq}>−</button>
+          <NumberInput min={it.moq} value={it.qty} onChange={(e) => changeQty(it, Number(e.target.value) || it.moq)} aria-label={`${t('Jumlah', 'Quantity')} ${name}`} />
+          <button type="button" onClick={() => changeQty(it, it.qty + 1)} aria-label={t('Tambah', 'Increase')}>+</button>
         </div>
         <span className="cart-line-total">{money(lineTotal)}</span>
-        <button type="button" className="cart-remove" onClick={() => remove(it.slug)} aria-label={`${t('Hapus', 'Remove')} ${name}`}>
+        <button type="button" className="cart-remove" onClick={() => removeItem(it)} aria-label={`${t('Hapus', 'Remove')} ${name}`}>
           <Icon name="close" size={18} />
         </button>
       </div>

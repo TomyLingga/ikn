@@ -12,6 +12,7 @@ import Select from '@/components/Select';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import { FileLink } from '@/components/FileViewer';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface CertificateForm {
   name: I18n;
@@ -88,7 +89,6 @@ export default function AdminCertificates() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<CertificateForm>(emptyForm);
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -110,7 +110,6 @@ export default function AdminCertificates() {
     setEditingId(row ? row.id : null);
     setForm(row ? formFromRow(row) : { ...emptyForm(), sortOrder: rows.length });
     setFormErrors({});
-    setFormError('');
     setFormOpen(true);
   }
 
@@ -123,49 +122,46 @@ export default function AdminCertificates() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     try {
       if (editingId) {
         await api(`/admin/certificates/${editingId}`, { method: 'PUT', body: toPayload(form) });
+        toastOk(t('Sertifikat diperbarui', 'Certificate updated'), tr(form.name, lang));
       } else {
         await api('/admin/certificates', { method: 'POST', body: toPayload(form) });
+        toastOk(t('Sertifikat ditambahkan', 'Certificate added'), tr(form.name, lang));
       }
       await refresh();
       closeForm();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
   }
 
   async function togglePublished(row: CertificateData) {
-    setError('');
     try {
       await api(`/admin/certificates/${row.id}`, {
         method: 'PUT',
         body: toPayload({ ...formFromRow(row), isPublished: !row.isPublished }),
       });
+      toastOk(row.isPublished ? t('Sertifikat disembunyikan', 'Certificate hidden') : t('Sertifikat ditampilkan', 'Certificate shown'), tr(row.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: CertificateData) {
     if (!await confirmDialog(t(`Hapus sertifikat "${tr(row.name, lang)}"?`, `Delete certificate "${tr(row.name, lang)}"?`))) return;
-    setError('');
     try {
       await api(`/admin/certificates/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Sertifikat dihapus', 'Certificate deleted'), tr(row.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -236,11 +232,6 @@ export default function AdminCertificates() {
       {formOpen && (
         <AdminModal title={editingId ? t('Edit sertifikat', 'Edit certificate') : t('Tambah sertifikat', 'Add certificate')} onClose={closeForm} width={880}>
           <form className="admin-form" onSubmit={(event) => void submit(event)}>
-            {formError && (
-              <p className="form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <I18nInput
               label={t('Nama sertifikat', 'Certificate name')}
               value={form.name}

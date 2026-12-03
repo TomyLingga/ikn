@@ -9,6 +9,7 @@ import { useLang } from '@/components/LanguageProvider';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import type { CommerceSettingsData } from '@/lib/admin';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 type SettingsForm = Record<keyof CommerceSettingsData, string | boolean>;
 
@@ -45,7 +46,6 @@ export default function AdminCheckoutSettings() {
   const [settings, setSettings] = useState<SettingsForm | null>(null);
   const [settingsErrors, setSettingsErrors] = useState<FieldErrors>({});
   const [settingsError, setSettingsError] = useState('');
-  const [settingsNotice, setSettingsNotice] = useState('');
   const [settingsSaving, setSettingsSaving] = useState(false);
 
   const loadSettings = useCallback(async () => {
@@ -61,17 +61,10 @@ export default function AdminCheckoutSettings() {
     void loadSettings();
   }, [loadSettings]);
 
-  useEffect(() => {
-    if (!settingsNotice) return;
-    const timer = window.setTimeout(() => setSettingsNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [settingsNotice]);
-
   async function submitSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!settings || settingsSaving) return;
     setSettingsSaving(true);
-    setSettingsError('');
     setSettingsErrors({});
     try {
       const saved = await api<CommerceSettingsData>('/admin/settings', {
@@ -99,14 +92,10 @@ export default function AdminCheckoutSettings() {
         },
       });
       setSettings(settingsToForm(saved));
-      setSettingsNotice(t('Pengaturan checkout disimpan.', 'Checkout settings saved.'));
+      toastOk(t('Pengaturan checkout disimpan', 'Checkout settings saved'));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setSettingsErrors(err.errors);
-        setSettingsError(err.message);
-      } else {
-        setSettingsError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setSettingsErrors(err.errors);
+      toastError(err);
     } finally {
       setSettingsSaving(false);
     }
@@ -135,11 +124,6 @@ export default function AdminCheckoutSettings() {
       <div style={{ maxWidth: 720 }}>
         <AdminCard title={t('Pengaturan checkout', 'Checkout settings')} desc={t('Berlaku untuk order baru; order yang sudah dibuat tidak berubah.', 'Applies to new orders; existing orders are not changed.')}>
           {settingsError && <p className="form-error">{settingsError}</p>}
-          {settingsNotice && (
-            <p className="admin-toast" role="status">
-              {settingsNotice}
-            </p>
-          )}
           {!settings ? (
             <p className="admin-field-hint"><Spinner size={18} label={t('Memuat pengaturan...', 'Loading settings...')} /></p>
           ) : (

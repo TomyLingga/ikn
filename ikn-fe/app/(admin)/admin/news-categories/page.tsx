@@ -8,6 +8,7 @@ import { api, ApiError, errorMessage } from '@/lib/api';
 import { emptyI18n, tr, type I18n, type PostCategory } from '@/lib/cms';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface CategoryForm {
   name: I18n;
@@ -25,7 +26,6 @@ export default function AdminNewsCategories() {
   const [rows, setRows] = useState<PostCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [form, setForm] = useState<CategoryForm>(emptyCategory());
   const [editing, setEditing] = useState<PostCategory | null>(null);
@@ -46,12 +46,6 @@ export default function AdminNewsCategories() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function startEdit(category: PostCategory) {
     setEditing(category);
     setForm({ name: category.name, slug: category.slug, sortOrder: category.sortOrder ?? 0 });
@@ -68,26 +62,21 @@ export default function AdminNewsCategories() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setError('');
     setErrors({});
     const body = { name: form.name, slug: form.slug.trim() || null, sortOrder: form.sortOrder };
     try {
       if (editing) {
         await api(`/admin/news-categories/${editing.id}`, { method: 'PUT', body });
-        setNotice(t('Kategori diperbarui.', 'Category updated.'));
+        toastOk(t('Kategori diperbarui', 'Category updated'), tr(form.name, lang));
       } else {
         await api('/admin/news-categories', { method: 'POST', body });
-        setNotice(t('Kategori ditambahkan.', 'Category added.'));
+        toastOk(t('Kategori ditambahkan', 'Category added'), tr(form.name, lang));
       }
       cancelEdit();
       await load();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setErrors(err.errors);
-        setError(err.message);
-      } else {
-        setError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -96,14 +85,13 @@ export default function AdminNewsCategories() {
   async function remove(category: PostCategory) {
     const name = tr(category.name, lang);
     if (!await confirmDialog(t(`Hapus kategori "${name}"? Berita di dalamnya tetap ada tanpa kategori.`, `Delete category "${name}"? Its posts are kept without a category.`))) return;
-    setError('');
     try {
       await api(`/admin/news-categories/${category.id}`, { method: 'DELETE' });
-      setNotice(t('Kategori dihapus.', 'Category deleted.'));
+      toastOk(t('Kategori dihapus', 'Category deleted'), name);
       if (editing?.id === category.id) cancelEdit();
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -145,11 +133,6 @@ export default function AdminNewsCategories() {
         desc={t('Kategori dipilih di editor berita dan menjadi filter di halaman Berita publik.', 'Categories are chosen in the news editor and become filters on the public News page.')}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 22, alignItems: 'start' }}>

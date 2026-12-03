@@ -21,6 +21,7 @@ import {
 } from '@/lib/admin';
 import type { DeliveryTermFamily, DeliveryTermMarket, DeliveryTermPricingMode, DeliveryTermTaxProfile } from '@/lib/types';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface TermForm {
   code: string;
@@ -92,12 +93,10 @@ export default function DeliveryTerms() {
   const [terms, setTerms] = useState<AdminDeliveryTerm[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<{ term: AdminDeliveryTerm | null } | null>(null);
   const [form, setForm] = useState<TermForm>(() => emptyTerm(0));
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -115,16 +114,9 @@ export default function DeliveryTerms() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function openForm(term: AdminDeliveryTerm | null) {
     setForm(term ? termFormFrom(term) : emptyTerm(terms.length));
     setFormErrors({});
-    setFormError('');
     setModal({ term });
   }
 
@@ -132,7 +124,6 @@ export default function DeliveryTerms() {
     event.preventDefault();
     if (!modal || saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     const body: DeliveryTermPayload = {
       ...(modal.term ? {} : { code: form.code.trim().toLowerCase() }),
@@ -152,15 +143,11 @@ export default function DeliveryTerms() {
       if (modal.term) await api(`/admin/delivery-terms/${modal.term.id}`, { method: 'PUT', body });
       else await api('/admin/delivery-terms', { method: 'POST', body });
       await refresh();
-      setNotice(modal.term ? t('Cara serah terima diperbarui.', 'Delivery term updated.') : t('Cara serah terima ditambahkan.', 'Delivery term added.'));
+      toastOk(modal.term ? t('Cara serah terima diperbarui', 'Delivery term updated') : t('Cara serah terima ditambahkan', 'Delivery term added'), tr(body.name, lang));
       setModal(null);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -168,12 +155,12 @@ export default function DeliveryTerms() {
 
   async function toggleTerm(row: AdminDeliveryTerm) {
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/delivery-terms/${row.id}`, { method: 'PUT', body: payloadFrom(row, { isActive: !row.isActive }) });
       await refresh();
+      toastOk(row.isActive ? t('Cara serah terima dinonaktifkan', 'Delivery term deactivated') : t('Cara serah terima diaktifkan', 'Delivery term activated'), tr(row.name, lang));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -182,14 +169,13 @@ export default function DeliveryTerms() {
   async function removeTerm(row: AdminDeliveryTerm) {
     if (!(await confirmDialog(t(`Hapus cara serah terima "${tr(row.name, lang)}"?`, `Delete delivery term "${tr(row.name, lang)}"?`)))) return;
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/delivery-terms/${row.id}`, { method: 'DELETE' });
       await refresh();
-      setNotice(t('Cara serah terima dihapus.', 'Delivery term deleted.'));
+      toastOk(t('Cara serah terima dihapus', 'Delivery term deleted'), tr(row.name, lang));
     } catch (err) {
       // 409 DELIVERY_TERM_IN_USE: pesan server menjelaskan bahwa term sudah dipakai order.
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -246,11 +232,6 @@ export default function DeliveryTerms() {
 
   return (
     <div>
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <AdminCard
@@ -282,11 +263,6 @@ export default function DeliveryTerms() {
       {modal && (
         <AdminModal title={modal.term ? `${t('Edit cara serah terima', 'Edit delivery term')}: ${tr(modal.term.name, lang)}` : t('Tambah cara serah terima', 'Add delivery term')} onClose={() => setModal(null)}>
           <form className="admin-form" onSubmit={(e) => void submitTerm(e)}>
-            {formError && (
-              <p className="admin-form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <div className="admin-form-row">
               <label>
                 <span className="field-label">{t('Kode', 'Code')} *</span>

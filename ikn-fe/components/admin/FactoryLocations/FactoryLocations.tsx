@@ -12,6 +12,7 @@ import { api, ApiError, errorMessage } from '@/lib/api';
 import { emptyI18n, tr, type I18n } from '@/lib/cms';
 import type { AdminFactoryLocation, FactoryLocationPayload } from '@/lib/admin';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface FactoryForm {
   code: string;
@@ -53,12 +54,10 @@ export default function FactoryLocations() {
   const [rows, setRows] = useState<AdminFactoryLocation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<{ row: AdminFactoryLocation | null } | null>(null);
   const [form, setForm] = useState<FactoryForm>(() => emptyForm(1));
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -76,17 +75,10 @@ export default function FactoryLocations() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function openForm(row: AdminFactoryLocation | null) {
     const nextOrder = rows.reduce((max, r) => Math.max(max, r.sortOrder), 0) + 1;
     setForm(row ? formFrom(row) : emptyForm(nextOrder));
     setFormErrors({});
-    setFormError('');
     setModal({ row });
   }
 
@@ -94,7 +86,6 @@ export default function FactoryLocations() {
     event.preventDefault();
     if (!modal || saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     const hasPin = form.lat !== null && form.lng !== null;
     const body: FactoryLocationPayload = {
@@ -110,15 +101,11 @@ export default function FactoryLocations() {
       if (modal.row) await api(`/admin/factory-locations/${modal.row.id}`, { method: 'PUT', body });
       else await api('/admin/factory-locations', { method: 'POST', body });
       await refresh();
-      setNotice(modal.row ? t('Lokasi pabrik diperbarui.', 'Factory location updated.') : t('Lokasi pabrik ditambahkan.', 'Factory location added.'));
+      toastOk(modal.row ? t('Lokasi pabrik diperbarui', 'Factory location updated') : t('Lokasi pabrik ditambahkan', 'Factory location added'), tr(body.name, lang));
       setModal(null);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -131,20 +118,19 @@ export default function FactoryLocations() {
       : t(`Hapus lokasi pabrik "${name}"?`, `Delete factory location "${name}"?`);
     if (!(await confirmDialog(message))) return;
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/factory-locations/${row.id}`, { method: 'DELETE' });
       await refresh();
-      setNotice(t('Lokasi pabrik dihapus.', 'Factory location deleted.'));
+      toastOk(t('Lokasi pabrik dihapus', 'Factory location deleted'), name);
     } catch (err) {
       // 409 FACTORY_LOCATION_IN_USE: pesan server menjelaskan (dipakai produk, atau baris terakhir).
       if (err instanceof ApiError && err.status === 409) {
-        setError(
+        toastError(
           err.message ||
             t('Lokasi pabrik masih dipakai produk atau tinggal satu; pindahkan produknya ke pabrik lain dulu.', 'The factory is still used by products or is the last one; move its products to another factory first.'),
         );
       } else {
-        setError(errorMessage(err));
+        toastError(err);
       }
     } finally {
       setBusy(false);
@@ -197,11 +183,6 @@ export default function FactoryLocations() {
 
   return (
     <div>
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <AdminCard
@@ -225,11 +206,6 @@ export default function FactoryLocations() {
       {modal && (
         <AdminModal title={modal.row ? `${t('Edit lokasi pabrik', 'Edit factory location')}: ${tr(modal.row.name, lang)}` : t('Tambah lokasi pabrik', 'Add factory location')} onClose={() => setModal(null)} width={760}>
           <form className="admin-form" onSubmit={(e) => void submit(e)}>
-            {formError && (
-              <p className="admin-form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <div className="admin-form-row">
               <label>
                 <span className="field-label">{t('Kode pabrik', 'Factory code')} *</span>

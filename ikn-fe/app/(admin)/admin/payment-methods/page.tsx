@@ -13,6 +13,7 @@ import { numberOrNull, paymentMethodConfig, paymentMethodTypeLabels, type Paymen
 import type { PaymentMethodType } from '@/lib/types';
 import Select from '@/components/Select';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface MethodForm {
   code: string;
@@ -93,12 +94,10 @@ export default function AdminPaymentMethods() {
   const [rows, setRows] = useState<PaymentMethodRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PaymentMethodRow | null>(null);
   const [form, setForm] = useState<MethodForm>(() => emptyForm(0));
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -117,17 +116,10 @@ export default function AdminPaymentMethods() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function openForm(row: PaymentMethodRow | null) {
     setEditing(row);
     setForm(row ? formFrom(row) : emptyForm(rows.length));
     setFormErrors({});
-    setFormError('');
     setFormOpen(true);
   }
 
@@ -144,7 +136,6 @@ export default function AdminPaymentMethods() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     try {
       if (editing) {
@@ -152,16 +143,12 @@ export default function AdminPaymentMethods() {
       } else {
         await api('/admin/payment-methods', { method: 'POST', body: toPayload(form) });
       }
+      toastOk(editing ? t('Metode pembayaran diperbarui', 'Payment method updated') : t('Metode pembayaran ditambahkan', 'Payment method added'), tr(form.name, lang));
       await refresh();
-      setNotice(editing ? t('Metode pembayaran diperbarui.', 'Payment method updated.') : t('Metode pembayaran ditambahkan.', 'Payment method added.'));
       setFormOpen(false);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -169,12 +156,12 @@ export default function AdminPaymentMethods() {
 
   async function toggleActive(row: PaymentMethodRow) {
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/payment-methods/${row.id}`, { method: 'PUT', body: toPayload({ ...formFrom(row), isActive: !row.isActive }) });
+      toastOk(row.isActive ? t('Metode pembayaran dinonaktifkan', 'Payment method deactivated') : t('Metode pembayaran diaktifkan', 'Payment method activated'), tr(row.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -233,11 +220,6 @@ export default function AdminPaymentMethods() {
         action={{ label: t('Tambah metode', 'Add method'), icon: 'plus', onClick: () => openForm(null) }}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <DataTable columns={columns} rows={rows} pagination={false} loading={loading} empty={loading ? t('Memuat metode...', 'Loading methods...') : t('Belum ada metode pembayaran.', 'No payment methods yet.')} />
@@ -252,11 +234,6 @@ export default function AdminPaymentMethods() {
       {formOpen && (
         <AdminModal title={editing ? `${t('Edit metode', 'Edit method')}: ${tr(editing.name, lang)}` : t('Tambah metode pembayaran', 'Add payment method')} onClose={() => setFormOpen(false)}>
           <form className="admin-form" onSubmit={(e) => void submit(e)}>
-            {formError && (
-              <p className="admin-form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <div className="admin-form-row admin-form-row-3">
               <label>
                 <span className="field-label">{t('Kode', 'Code')} *</span>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Icon from '@/components/Icon';
 import Spinner from '@/components/Spinner';
 import { FileLink, openFile } from '@/components/FileViewer';
+import { toastWarn } from '@/components/Toast';
 import { tr } from '@/lib/cms';
 import { orderLabel, orderVariant } from '@/lib/commerce';
 import { formatMoney } from '@/lib/format';
@@ -367,13 +368,18 @@ export function ChatComposer({ value, onChange, onSend, sending, lang, placehold
     setFileError('');
     if (!next || !onFileChange) return;
     const typeOk = CHAT_ATTACHMENT_MIMES.includes(next.type) || /\.(jpe?g|png|webp|pdf)$/i.test(next.name);
+    // Pesan tetap tampil di atas kotak tulis; toast memberi tahu bahwa berkas tidak jadi dilampirkan.
+    const reject = (text: string) => {
+      setFileError(text);
+      toastWarn(en ? 'File not attached' : 'Berkas tidak dilampirkan', text);
+    };
     if (!typeOk) {
-      setFileError(en ? 'Only JPG, PNG, WEBP images or PDF files can be attached.' : 'Lampiran hanya boleh gambar JPG, PNG, WEBP, atau berkas PDF.');
+      reject(en ? 'Only JPG, PNG, WEBP images or PDF files can be attached.' : 'Lampiran hanya boleh gambar JPG, PNG, WEBP, atau berkas PDF.');
       return;
     }
     if (maxFileKb && next.size > maxFileKb * 1024) {
       const limit = maxFileKb >= 1024 ? `${Math.floor(maxFileKb / 1024)} MB` : `${maxFileKb} KB`;
-      setFileError(en ? `"${next.name}" is larger than the ${limit} limit.` : `Berkas "${next.name}" melebihi batas ${limit}.`);
+      reject(en ? `"${next.name}" is larger than the ${limit} limit.` : `Berkas "${next.name}" melebihi batas ${limit}.`);
       return;
     }
     onFileChange(next);

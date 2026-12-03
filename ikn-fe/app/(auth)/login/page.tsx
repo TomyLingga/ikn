@@ -8,6 +8,7 @@ import Icon from '@/components/Icon';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, ApiError, errorMessage, fieldErrors, PASSWORD_CHANGE_PATH } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { safeRedirect, safeRedirectPath } from '@/lib/safe-redirect';
 import ThemeToggle from '@/components/ThemeToggle';
 import AuthVisual from '@/components/auth/AuthVisual';
@@ -44,7 +45,6 @@ function AuthCard() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const setValue = (key: keyof typeof values) => (event: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: event.target.value }));
   const touch = (key: string) => () => setTouched((t) => ({ ...t, [key]: true }));
-  const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   // Tombol kirim aktif setelah hidrasi; sebelum itu form bisa terkirim sebagai GET biasa (isian masuk URL).
@@ -64,7 +64,6 @@ function AuthCard() {
 
   function changeMode(nextMode: AuthMode) {
     setMode(nextMode);
-    setError('');
     setErrors({});
     // Simpan mode di URL tanpa navigasi agar muat ulang/bagikan tautan tetap di form yang sama.
     const url = new URL(window.location.href);
@@ -91,9 +90,10 @@ function AuthCard() {
     try {
       await api('/auth/verification/resend', { method: 'POST', body: { email } });
       setResendState('sent');
+      toastOk(t('Email verifikasi dikirim ulang', 'Verification email resent'), email);
     } catch (err) {
       setResendState('idle');
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -119,11 +119,16 @@ function AuthCard() {
     return null;
   }
 
+  // Toast sambutan setelah masuk; ToastHost ada di root layout sehingga tetap tampil setelah pindah halaman.
+  function welcome(name?: string) {
+    const who = (name || '').trim();
+    toastOk(who ? t(`Selamat datang, ${who}!`, `Welcome, ${who}!`) : t('Selamat datang!', 'Welcome!'));
+  }
+
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    setError('');
     setNotice(null);
     setResendState('idle');
 
@@ -132,6 +137,7 @@ function AuthCard() {
     const password = String(form.get('password') || '');
     if (!isEmail(email)) {
       setTouched((t) => ({ ...t, loginEmail: true }));
+      toastWarn(t('Periksa kembali email Anda', 'Please check your email address'));
       setBusy(false);
       return;
     }
@@ -140,21 +146,25 @@ function AuthCard() {
       // Coba sebagai customer dulu; bila kredensial bukan customer (422), coba admin.
       try {
         const account = await loginCustomer(email, password, remember);
+        welcome(account.name);
         router.replace(customerDestination(account.mustChangePassword));
         return;
       } catch (customerError) {
         const described = describeLoginError(customerError, email);
         if (described) {
           setNotice(described);
+          if (described.tone === 'bad') toastError(described.text, t('Tidak bisa masuk', 'Cannot log in'));
+          else toastWarn(t('Belum bisa masuk', 'Cannot log in yet'), described.text);
           setBusy(false);
           return;
         }
         if (!(customerError instanceof ApiError) || customerError.status !== 422) throw customerError;
-        await loginAdmin(email, password, remember);
+        const account = await loginAdmin(email, password, remember);
+        welcome(account.name);
         router.replace(safeRedirect(redirectRaw, '/admin', { admin: 'only' }));
       }
     } catch (err) {
-      setError(errorMessage(err, t('Email atau kata sandi tidak sesuai.', 'Incorrect email or password.')));
+      toastError(errorMessage(err, t('Email atau kata sandi tidak sesuai.', 'Incorrect email or password.')));
       setBusy(false);
     }
   }
@@ -163,7 +173,6 @@ function AuthCard() {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    setError('');
     setErrors({});
 
     const form = new FormData(event.currentTarget);
@@ -174,7 +183,7 @@ function AuthCard() {
     const confirm = String(form.get('passwordConfirmation') || '');
     if (!isEmail(email) || (phone && !isPhone(phone)) || !isStrongPassword(password) || password !== confirm) {
       setTouched({ email: true, phone: true, password: true, confirm: true });
-      setError(t('Periksa kembali isian yang ditandai merah.', 'Please check the fields marked in red.'));
+      toastWarn(t('Periksa kembali isian yang ditandai merah', 'Please check the fields marked in red'));
       setBusy(false);
       return;
     }
@@ -192,9 +201,10 @@ function AuthCard() {
         countryCode: countryCode || DEFAULT_COUNTRY,
       });
       setRegistered(email);
+      toastOk(t('Pendaftaran berhasil', 'Registration complete'), t('Cek email Anda untuk verifikasi.', 'Check your email to verify your account.'));
     } catch (err) {
       setErrors(fieldErrors(err));
-      setError(errorMessage(err, t('Pendaftaran gagal. Periksa kembali data Anda.', 'Registration failed. Please check your details.')));
+      toastError(errorMessage(err, t('Pendaftaran gagal. Periksa kembali data Anda.', 'Registration failed. Please check your details.')));
     } finally {
       setBusy(false);
     }
@@ -306,8 +316,6 @@ function AuthCard() {
                 </div>
               )}
 
-              {error && <p className={styles.error} role="alert"><Icon name="close" size={16} /> {error}</p>}
-
               <label className={styles.field}>
                 <span>Email</span>
                 <input
@@ -361,8 +369,6 @@ function AuthCard() {
             </form>
           ) : (
             <form className={styles.form} onSubmit={handleRegistration}>
-              {error && <p className={styles.error} role="alert"><Icon name="close" size={16} /> {error}</p>}
-
               <label className={styles.field}>
                 <span>{t('Nama lengkap (PIC)', 'Full name (PIC)')}</span>
                 <input name="name" type="text" autoComplete="name" required maxLength={120} placeholder={t('Nama penanggung jawab', 'Person in charge')} />

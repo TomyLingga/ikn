@@ -29,6 +29,7 @@ import { formatIDR } from '@/lib/format';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface ZoneForm {
   name: I18n;
@@ -113,12 +114,10 @@ export default function AdminShipping() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [modal, setModal] = useState<Modal>(null);
   const [zoneForm, setZoneForm] = useState<ZoneForm>(emptyZone);
   const [rateForm, setRateForm] = useState<RateForm>(() => emptyRate(0));
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [roadFactor, setRoadFactor] = useState<string | null>(null);
@@ -155,51 +154,38 @@ export default function AdminShipping() {
     try {
       const saved = await api<RoadFactorData>('/admin/shipping/road-factor', { method: 'PUT', body: { roadFactor: Number(roadFactor) } });
       setRoadFactor(String(saved.roadFactor));
-      setNotice(t('Faktor jalan disimpan.', 'Road factor saved.'));
+      toastOk(t('Faktor jalan disimpan', 'Road factor saved'), String(saved.roadFactor));
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) setRoadErrors(err.errors);
-      else setError(errorMessage(err));
+      toastError(err);
     } finally {
       setRoadSaving(false);
     }
   }
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   const selected = zones.find((z) => z.id === selectedId) ?? null;
 
   function openZone(zone: ShippingZoneRow | null) {
     setZoneForm(zone ? zoneFormFrom(zone) : emptyZone());
     setFormErrors({});
-    setFormError('');
     setModal({ type: 'zone', zone });
   }
 
   function openRate(zone: ShippingZoneRow, rate: ShippingRateRow | null) {
     setRateForm(rate ? rateFormFrom(rate) : emptyRate(zone.rates.length));
     setFormErrors({});
-    setFormError('');
     setModal({ type: 'rate', zone, rate });
   }
 
   function handleError(err: unknown) {
-    if (err instanceof ApiError && err.status === 422) {
-      setFormErrors(err.errors);
-      setFormError(err.message);
-    } else {
-      setFormError(errorMessage(err));
-    }
+    if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+    toastError(err);
   }
 
   async function submitZone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (modal?.type !== 'zone' || saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     const body = {
       name: { id: zoneForm.name.id.trim(), en: zoneForm.name.en.trim() },
@@ -212,9 +198,9 @@ export default function AdminShipping() {
       const saved = modal.zone
         ? await api<ShippingZoneRow>(`/admin/shipping-zones/${modal.zone.id}`, { method: 'PUT', body })
         : await api<ShippingZoneRow>('/admin/shipping-zones', { method: 'POST', body });
+      toastOk(modal.zone ? t('Zona diperbarui', 'Zone updated') : t('Zona ditambahkan', 'Zone added'), tr(body.name, lang));
       await refresh();
       setSelectedId(saved.id);
-      setNotice(modal.zone ? t('Zona diperbarui.', 'Zone updated.') : t('Zona ditambahkan.', 'Zone added.'));
       setModal(null);
     } catch (err) {
       handleError(err);
@@ -226,13 +212,12 @@ export default function AdminShipping() {
   async function removeZone(zone: ShippingZoneRow) {
     if (!await confirmDialog(t(`Hapus zona "${tr(zone.name, lang)}" beserta ${zone.rates.length} tarifnya?`, `Delete zone "${tr(zone.name, lang)}" and its ${zone.rates.length} rates?`))) return;
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/shipping-zones/${zone.id}`, { method: 'DELETE' });
+      toastOk(t('Zona dihapus', 'Zone deleted'), tr(zone.name, lang));
       await refresh();
-      setNotice(t('Zona dihapus.', 'Zone deleted.'));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -240,12 +225,20 @@ export default function AdminShipping() {
 
   async function toggleZone(zone: ShippingZoneRow, patch: Partial<Pick<ShippingZoneRow, 'isActive' | 'isDefault'>>) {
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/shipping-zones/${zone.id}`, { method: 'PUT', body: { name: zone.name, priority: zone.priority, isActive: zone.isActive, isDefault: zone.isDefault, ...patch } });
+      const title =
+        patch.isDefault === true
+          ? t('Zona dijadikan cadangan', 'Zone set as fallback')
+          : patch.isActive === true
+            ? t('Zona diaktifkan', 'Zone activated')
+            : patch.isActive === false
+              ? t('Zona dinonaktifkan', 'Zone deactivated')
+              : t('Zona diperbarui', 'Zone updated');
+      toastOk(title, tr(zone.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -255,7 +248,6 @@ export default function AdminShipping() {
     event.preventDefault();
     if (modal?.type !== 'rate' || saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     const body = {
       name: { id: rateForm.name.id.trim(), en: rateForm.name.en.trim() },
@@ -276,8 +268,8 @@ export default function AdminShipping() {
       } else {
         await api(`/admin/shipping-zones/${modal.zone.id}/rates`, { method: 'POST', body });
       }
+      toastOk(modal.rate ? t('Tarif diperbarui', 'Rate updated') : t('Tarif ditambahkan', 'Rate added'), tr(body.name, lang));
       await refresh();
-      setNotice(modal.rate ? t('Tarif diperbarui.', 'Rate updated.') : t('Tarif ditambahkan.', 'Rate added.'));
       setModal(null);
     } catch (err) {
       handleError(err);
@@ -288,15 +280,15 @@ export default function AdminShipping() {
 
   async function toggleRate(rate: ShippingRateRow) {
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/shipping-rates/${rate.id}`, {
         method: 'PUT',
         body: { name: rate.name, type: rate.type, baseAmount: rate.baseAmount, perKmAmount: rate.perKmAmount, perKgAmount: rate.perKgAmount, perM3Amount: rate.perM3Amount, minAmount: rate.minAmount, freeAbove: rate.freeAbove, eta: rate.eta, isActive: !rate.isActive, sortOrder: rate.sortOrder },
       });
+      toastOk(rate.isActive ? t('Tarif dinonaktifkan', 'Rate deactivated') : t('Tarif diaktifkan', 'Rate activated'), tr(rate.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -305,13 +297,12 @@ export default function AdminShipping() {
   async function removeRate(rate: ShippingRateRow) {
     if (!await confirmDialog(t(`Hapus tarif "${tr(rate.name, lang)}"?`, `Delete rate "${tr(rate.name, lang)}"?`))) return;
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/shipping-rates/${rate.id}`, { method: 'DELETE' });
+      toastOk(t('Tarif dihapus', 'Rate deleted'), tr(rate.name, lang));
       await refresh();
-      setNotice(t('Tarif dihapus.', 'Rate deleted.'));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -372,11 +363,6 @@ export default function AdminShipping() {
       {tab === 'terms' && <DeliveryTerms />}
       {tab === 'factories' && <FactoryLocations />}
 
-      {tab === 'zones' && notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {tab === 'zones' && error && <p className="form-error">{error}</p>}
 
       {tab === 'zones' && (
@@ -553,11 +539,6 @@ export default function AdminShipping() {
       {modal?.type === 'zone' && (
         <AdminModal title={modal.zone ? `${t('Edit zona', 'Edit zone')}: ${tr(modal.zone.name, lang)}` : t('Tambah zona ongkir', 'Add shipping zone')} onClose={() => setModal(null)} width={860}>
           <form className="admin-form" onSubmit={(e) => void submitZone(e)}>
-            {formError && (
-              <p className="admin-form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <I18nInput label={t('Nama zona', 'Zone name')} value={zoneForm.name} onChange={(v) => setZoneForm({ ...zoneForm, name: v })} required errorId={firstError(formErrors, 'name.id', 'name')} errorEn={firstError(formErrors, 'name.en')} />
             <div className="admin-form-row admin-form-row-3">
               <label>
@@ -591,11 +572,6 @@ export default function AdminShipping() {
       {modal?.type === 'rate' && (
         <AdminModal title={modal.rate ? `${t('Edit tarif', 'Edit rate')}: ${tr(modal.rate.name, lang)}` : `${t('Tambah tarif', 'Add rate')} · ${tr(modal.zone.name, lang)}`} onClose={() => setModal(null)}>
           <form className="admin-form" onSubmit={(e) => void submitRate(e)}>
-            {formError && (
-              <p className="admin-form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <I18nInput label={t('Nama layanan', 'Service name')} value={rateForm.name} onChange={(v) => setRateForm({ ...rateForm, name: v })} required placeholder={t('Reguler / Ekspres / Kargo', 'Regular / Express / Cargo')} errorId={firstError(formErrors, 'name.id', 'name')} errorEn={firstError(formErrors, 'name.en')} />
             <div className="admin-form-row admin-form-row-3">
               <label>

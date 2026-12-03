@@ -14,6 +14,7 @@ import RequesterFields from '@/components/RequesterFields';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, apiUpload, errorMessage, fieldErrors } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import {
   DEFAULT_BUSINESS_TYPES,
   addressPayload,
@@ -66,7 +67,6 @@ export default function RequestForm({ kind, productSlug, portal = false }: Reque
   const [shipping, setShipping] = useState<RequestAddress>(() => emptyAddress());
   const [attachment, setAttachment] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [receipt, setReceipt] = useState<Receipt | null>(null);
 
@@ -140,7 +140,7 @@ export default function RequestForm({ kind, productSlug, portal = false }: Reque
     const local = clientErrors();
     setErrors(local);
     if (Object.keys(local).length > 0) {
-      setError(t('Periksa kembali isian yang ditandai.', 'Please check the highlighted fields.'));
+      toastWarn(t('Periksa kembali isian yang ditandai', 'Please check the highlighted fields'), Object.values(local)[0]);
       return;
     }
 
@@ -165,7 +165,6 @@ export default function RequestForm({ kind, productSlug, portal = false }: Reque
     }
 
     setBusy(true);
-    setError('');
     try {
       const path = kind === 'rfq' ? '/quote-requests' : '/sample-requests';
       let result: Receipt;
@@ -178,10 +177,11 @@ export default function RequestForm({ kind, productSlug, portal = false }: Reque
         result = await api<Receipt>(path, { method: 'POST', body: payload });
       }
       setReceipt(result);
+      toastOk(t('Permintaan terkirim', 'Request sent'), result.number);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setErrors(fieldErrors(err));
-      setError(errorMessage(err, t('Permintaan gagal dikirim. Coba lagi.', 'The request could not be sent. Please try again.')));
+      toastError(errorMessage(err, t('Permintaan gagal dikirim. Coba lagi.', 'The request could not be sent. Please try again.')));
     } finally {
       setBusy(false);
     }
@@ -313,8 +313,6 @@ export default function RequestForm({ kind, productSlug, portal = false }: Reque
           )}
         </div>
       </fieldset>
-
-      {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="req-submit">
         <button type="submit" className="btn btn-solid" disabled={busy}>

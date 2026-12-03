@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Icon from '@/components/Icon';
 import Spinner from '@/components/Spinner';
 import { confirmDialog } from '@/components/ConfirmDialog';
-import { toast } from '@/components/Toast';
+import { toast, toastError, toastOk } from '@/components/Toast';
 import { ChatComposer, ChatThread, chatSendOptions, useChatEditing, useChatMessages } from '@/components/chat';
 import { AdminPageHead } from '@/components/admin/AdminPage';
 import { useLang } from '@/components/LanguageProvider';
@@ -134,10 +134,19 @@ function AdminChat() {
     lang,
     draft,
     setDraft,
-    editRequest: async (message, body) => (await api<{ message: ChatMessage }>(messagePath(message.id), { method: 'PUT', body: { body } })).message,
-    retractRequest: async (message) => (await api<{ message: ChatMessage }>(`${messagePath(message.id)}/retract`, { method: 'POST' })).message,
+    editRequest: async (message, body) => {
+      const updated = (await api<{ message: ChatMessage }>(messagePath(message.id), { method: 'PUT', body: { body } })).message;
+      toastOk(t('Pesan diubah', 'Message edited'));
+      return updated;
+    },
+    retractRequest: async (message) => {
+      const updated = (await api<{ message: ChatMessage }>(`${messagePath(message.id)}/retract`, { method: 'POST' })).message;
+      toastOk(t('Pesan ditarik', 'Message retracted'));
+      return updated;
+    },
     onChanged: (message) => upsert([message]),
-    onError: setThreadError,
+    // Hook mengirim '' untuk mengosongkan galat lama dan teks galat saat edit/tarik ditolak.
+    onError: (text) => (text ? toastError(text) : setThreadError('')),
     onDone: () => void loadList(),
   });
 
@@ -233,7 +242,7 @@ function AdminChat() {
       setActive(res.conversation);
       void loadList();
     } catch (err) {
-      setThreadError(errorMessage(err));
+      toastError(err, t('Pesan tidak terkirim', 'Message not sent'));
     } finally {
       setSending(false);
     }
@@ -267,7 +276,7 @@ function AdminChat() {
       refreshAdminBadges();
       void loadList();
     } catch (err) {
-      setThreadError(errorMessage(err));
+      toastError(err);
     } finally {
       setArchiving(false);
     }

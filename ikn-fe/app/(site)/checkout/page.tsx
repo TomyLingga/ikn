@@ -28,6 +28,7 @@ import { useCart } from '@/components/CartProvider';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, ApiError, errorMessage, fieldErrors } from '@/lib/api';
+import { toastError, toastInfo, toastOk, toastWarn } from '@/components/Toast';
 import { tr } from '@/lib/cms';
 import { formatDate, formatMoney, isUsd } from '@/lib/format';
 import { openCartDrawer, useShopPaths } from '@/lib/shop';
@@ -171,6 +172,9 @@ export default function CheckoutPage() {
   const [voucherInput, setVoucherInput] = useState('');
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherError, setVoucherError] = useState('');
+  // true sejak customer menekan Pakai sampai quote berikutnya selesai: toast "voucher dipakai" hanya untuk aksi itu,
+  // bukan untuk quote ulang otomatis.
+  const voucherApplying = useRef(false);
   // Voucher yang ditujukan khusus ke customer ini (GET /customer/vouchers); voucher umum tetap diketik manual.
   const [myVouchers, setMyVouchers] = useState<AssignedVoucher[]>([]);
   const [note, setNote] = useState('');
@@ -183,7 +187,6 @@ export default function CheckoutPage() {
   const [quoteError, setQuoteError] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
   const [stockIssues, setStockIssues] = useState<InsufficientStockItem[]>([]);
   const idempotencyKey = useRef<string>(newIdempotencyKey());
   // Kunci dipakai ulang hanya untuk isi pesanan yang sama (retry); isi berubah → kunci baru agar server tidak memutar ulang order lama.
@@ -288,6 +291,10 @@ export default function CheckoutPage() {
         setQuote(res);
         if (offer) setOfferItems(res.items.map((item) => offerItem(item, res.currency)));
         else syncQuote(res);
+        if (voucherApplying.current) {
+          voucherApplying.current = false;
+          if (res.voucher) toastOk(t('Voucher dipakai', 'Voucher applied'), res.voucher.code);
+        }
         setVoucherError('');
         setFormErrors({});
         if (!usesZone) return;
@@ -307,7 +314,9 @@ export default function CheckoutPage() {
         if (err instanceof ApiError && err.code === 'VOUCHER_INVALID') {
           const reason = String(err.meta?.reason || '');
           const mapped = voucherReasons[reason];
+          voucherApplying.current = false;
           setVoucherError(mapped ? mapped[lang] : err.message);
+          toastError(mapped ? mapped[lang] : err.message);
           setVoucherCode('');
           return;
         }
@@ -345,8 +354,11 @@ export default function CheckoutPage() {
   const dueHours = exportMarket || usd ? config?.exportPaymentDueHours ?? config?.paymentDueHours ?? 120 : config?.paymentDueHours ?? 24;
 
   function applyVoucher() {
+    const code = voucherInput.trim().toUpperCase();
     setVoucherError('');
-    setVoucherCode(voucherInput.trim().toUpperCase());
+    // Kode yang sama tidak memicu quote ulang, jadi tidak ada hasil yang perlu ditunggu.
+    voucherApplying.current = !!code && code !== voucherCode;
+    setVoucherCode(code);
   }
 
   async function placeOrder() {
@@ -355,10 +367,10 @@ export default function CheckoutPage() {
       // Server mewajibkan lat/lng; kembali ke langkah pelabuhan dengan pesan bagian yang kosong.
       setPortTouched(true);
       setStep('port');
+      toastWarn(t('Lengkapi pelabuhan tujuan', 'Complete the destination port'));
       return;
     }
     setSubmitting(true);
-    setSubmitError('');
     setFormErrors({});
     setStockIssues([]);
     const body = {
@@ -389,35 +401,38 @@ export default function CheckoutPage() {
       if (!offer) removeMany(items.map((i) => i.slug));
       idempotencyKey.current = newIdempotencyKey();
       idempotencyBody.current = '';
+      toastOk(t('Pesanan dibuat', 'Order placed'), order.number);
       // Di portal langsung ke detail pesanan (instruksi bayar + unggah bukti ada di sana); di situs publik ke halaman sukses.
       router.push(shop.portal ? `${shop.order(order.number)}?placed=1` : `/checkout/success/${encodeURIComponent(order.number)}`);
     } catch (err) {
+      // Galat membuat pesanan tampil sebagai toast: judul tetap, alasannya di baris kedua.
+      const failed = t('Pesanan belum dibuat', 'Order not placed');
       if (!offer && regroupFromError(err)) {
         // Tidak dikirim ulang otomatis: customer memeriksa ringkasan kelompok yang baru dulu.
-        setSubmitError(t('Kategori atau pabrik beberapa produk berubah. Periksa ringkasan pesanan, lalu kirim lagi.', 'Some products changed category or factory. Check the order summary, then place the order again.'));
+        toastWarn(failed, t('Kategori atau pabrik beberapa produk berubah. Periksa ringkasan pesanan, lalu kirim lagi.', 'Some products changed category or factory. Check the order summary, then place the order again.'));
       } else if (err instanceof ApiError && err.code === 'INSUFFICIENT_STOCK') {
         const list = (err.meta?.items as InsufficientStockItem[] | undefined) || [];
         setStockIssues(list);
-        setSubmitError(err.message || t('Stok tidak mencukupi.', 'Insufficient stock.'));
+        toastError(err.message || t('Stok tidak mencukupi.', 'Insufficient stock.'), failed);
       } else if (err instanceof ApiError && err.code === 'VOUCHER_INVALID') {
         const reason = String(err.meta?.reason || '');
         setVoucherError(voucherReasons[reason]?.[lang] || err.message);
         setVoucherCode('');
-        setSubmitError(err.message);
+        toastError(voucherReasons[reason]?.[lang] || err.message, failed);
       } else if (err instanceof ApiError && err.code === 'ACCOUNT_NOT_APPROVED') {
-        setSubmitError(t('Akun Anda belum disetujui, jadi belum bisa membuat pesanan.', 'Your account is not approved yet, so you cannot place orders.'));
+        toastError(t('Akun Anda belum disetujui, jadi belum bisa membuat pesanan.', 'Your account is not approved yet, so you cannot place orders.'), failed);
       } else if (err instanceof ApiError && err.status === 422) {
         // Pesan per field (paymentTermCode wajib untuk ekspor, rekening tidak se-mata-uang, metode tidak sah, dsb.).
         const errors = fieldErrors(err);
         setFormErrors(errors);
-        setSubmitError(errorMessage(err));
+        toastError(err, failed);
         // Pelabuhan tujuan ditolak server (destinationPort.*): kembali ke langkahnya agar pesan tampil di isian terkait.
         if (Object.keys(errors).some((key) => key.startsWith('destinationPort'))) {
           setPortTouched(true);
           setStep('port');
         }
       } else {
-        setSubmitError(errorMessage(err));
+        toastError(err, failed);
       }
       setSubmitting(false);
     }
@@ -716,6 +731,7 @@ export default function CheckoutPage() {
                       onClick={() => {
                         setPortTouched(true);
                         if (portOk && nextStep) setStep(nextStep);
+                        else if (!portOk) toastWarn(t('Lengkapi pelabuhan tujuan', 'Complete the destination port'));
                       }}
                     >
                       {nextLabel} <Icon name="arrow" />
@@ -944,7 +960,7 @@ export default function CheckoutPage() {
                         aria-label="Voucher"
                       />
                       {quote?.voucher ? (
-                        <button type="button" className="btn btn-line btn-sm" onClick={() => { setVoucherCode(''); setVoucherInput(''); }}>
+                        <button type="button" className="btn btn-line btn-sm" onClick={() => { setVoucherCode(''); setVoucherInput(''); toastInfo(t('Voucher dihapus', 'Voucher removed')); }}>
                           <Icon name="close" size={14} /> {t('Hapus', 'Remove')}
                         </button>
                       ) : (
@@ -966,6 +982,7 @@ export default function CheckoutPage() {
                               disabled={quoting}
                               onClick={() => {
                                 setVoucherError('');
+                                voucherApplying.current = v.code !== voucherCode;
                                 setVoucherInput(v.code);
                                 setVoucherCode(v.code);
                               }}
@@ -1136,7 +1153,6 @@ export default function CheckoutPage() {
                       )}
                     </div>
                   )}
-                  {submitError && stockIssues.length === 0 && <p className="form-error" role="alert">{submitError}</p>}
                   {Object.entries(formErrors).filter(([key]) => !['deliveryTermCode', 'paymentTermCode', 'paymentMethodCode', 'bankAccountId'].includes(key)).map(([key, message]) => (
                     <p key={key} className="form-error" role="alert">{message}</p>
                   ))}

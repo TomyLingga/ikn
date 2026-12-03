@@ -16,6 +16,7 @@ import type { Category } from '@/lib/types';
 import ProductForm from './ProductForm';
 import StockPanel from './StockPanel';
 import Select from '@/components/Select';
+import { toastError, toastOk } from '@/components/Toast';
 
 type ModalState =
   | { type: 'form'; product: AdminProduct | null }
@@ -35,7 +36,6 @@ export default function ProductManager() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
   const [busy, setBusy] = useState(false);
 
@@ -70,12 +70,6 @@ export default function ProductManager() {
       .catch((err) => setError(errorMessage(err)));
   }, []);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPage(1);
@@ -85,13 +79,12 @@ export default function ProductManager() {
   async function setPublishedState(product: AdminProduct, isPublished: boolean) {
     if (busy) return;
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/products/${product.id}/publish`, { method: 'PUT', body: { isPublished } });
-      setNotice(isPublished ? t(`${tr(product.name, lang)} ditampilkan di katalog.`, `${tr(product.name, lang)} is now published.`) : t(`${tr(product.name, lang)} disembunyikan dari katalog.`, `${tr(product.name, lang)} is now hidden.`));
+      toastOk(isPublished ? t('Produk ditampilkan di katalog', 'Product published') : t('Produk disembunyikan dari katalog', 'Product hidden'), tr(product.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -100,14 +93,13 @@ export default function ProductManager() {
   async function remove(product: AdminProduct) {
     if (busy) return;
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/products/${product.id}`, { method: 'DELETE' });
-      setNotice(t(`${tr(product.name, lang)} dihapus (arsip). Riwayat order dan stok tetap tersimpan.`, `${tr(product.name, lang)} deleted (archived). Order and stock history are kept.`));
+      toastOk(t('Produk dihapus', 'Product deleted'), t(`${tr(product.name, lang)} diarsipkan. Riwayat order dan stok tetap tersimpan.`, `${tr(product.name, lang)} archived. Order and stock history are kept.`));
       setModal(null);
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -233,11 +225,6 @@ export default function ProductManager() {
         action={{ label: t('Tambah produk', 'Add product'), icon: 'plus', onClick: () => setModal({ type: 'form', product: null }) }}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <form className="admin-toolbar" onSubmit={submitSearch}>
@@ -307,9 +294,8 @@ export default function ProductManager() {
           product={modal.product}
           categories={categories}
           onClose={() => setModal(null)}
-          onSaved={(saved, created) => {
+          onSaved={() => {
             setModal(null);
-            setNotice(created ? t(`Produk ${tr(saved.name, lang)} ditambahkan.`, `Product ${tr(saved.name, lang)} added.`) : t('Perubahan produk disimpan.', 'Product changes saved.'));
             void refresh();
           }}
         />

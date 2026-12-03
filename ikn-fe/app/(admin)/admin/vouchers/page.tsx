@@ -29,6 +29,7 @@ import type { Category } from '@/lib/types';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 interface VoucherForm {
   code: string;
@@ -105,7 +106,6 @@ export default function AdminVouchers() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [active, setActive] = useState('');
@@ -142,12 +142,6 @@ export default function AdminVouchers() {
       .catch(() => setCategories([]));
   }, []);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function openForm(row: VoucherRow | null) {
     setEditing(row);
     setForm(row ? formFrom(row) : emptyForm());
@@ -161,10 +155,12 @@ export default function AdminVouchers() {
     if (saving) return;
     if (form.scope === 'category' && form.categoryIds.length === 0) {
       setFormError(t('Pilih minimal satu kategori untuk cakupan kategori.', 'Pick at least one category for the category scope.'));
+      toastWarn(t('Kategori belum dipilih', 'No category selected'));
       return;
     }
     if (form.audience === 'customers' && form.customers.length === 0) {
       setFormError(t('Pilih minimal satu customer, atau ubah sasaran menjadi semua customer.', 'Pick at least one customer, or switch the audience to all customers.'));
+      toastWarn(t('Customer sasaran belum dipilih', 'No target customer selected'));
       return;
     }
     setSaving(true);
@@ -176,40 +172,35 @@ export default function AdminVouchers() {
       } else {
         await api('/admin/vouchers', { method: 'POST', body: toPayload(form) });
       }
+      toastOk(editing ? t('Voucher diperbarui', 'Voucher updated') : t('Voucher ditambahkan', 'Voucher added'), form.code.trim().toUpperCase());
       await refresh();
-      setNotice(editing ? t('Voucher diperbarui.', 'Voucher updated.') : t('Voucher ditambahkan.', 'Voucher added.'));
       setFormOpen(false);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleActive(row: VoucherRow) {
-    setError('');
     try {
       await api(`/admin/vouchers/${row.id}`, { method: 'PUT', body: toPayload({ ...formFrom(row), isActive: !row.isActive }) });
+      toastOk(row.isActive ? t('Voucher dinonaktifkan', 'Voucher deactivated') : t('Voucher diaktifkan', 'Voucher activated'), row.code);
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: VoucherRow) {
     if (!await confirmDialog(t(`Hapus voucher ${row.code}? Order yang sudah memakainya tetap tersimpan.`, `Delete voucher ${row.code}? Orders that used it are kept.`))) return;
-    setError('');
     try {
       await api(`/admin/vouchers/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Voucher dihapus', 'Voucher deleted'), row.code);
       await refresh();
-      setNotice(t('Voucher dihapus.', 'Voucher deleted.'));
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -318,11 +309,6 @@ export default function AdminVouchers() {
         action={{ label: t('Tambah voucher', 'Add voucher'), icon: 'plus', onClick: () => openForm(null) }}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <form

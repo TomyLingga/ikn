@@ -12,6 +12,7 @@ import { emptyI18n, tr, type I18n, type PageData, type PageListItem } from '@/li
 import { formatDateTime } from '@/lib/format';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
+import { toastError, toastOk } from '@/components/Toast';
 
 type PageStatus = PageListItem['status'];
 
@@ -32,11 +33,9 @@ export default function AdminPages() {
   const [rows, setRows] = useState<PageListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<NewPageForm>(emptyForm);
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -54,39 +53,31 @@ export default function AdminPages() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   async function setStatus(row: PageListItem, status: PageStatus) {
-    setError('');
     try {
       await api(`/admin/pages/${row.id}`, { method: 'PUT', body: { status } });
-      setNotice(status === 'published' ? t('Halaman diterbitkan.', 'Page published.') : t('Halaman dijadikan draf.', 'Page set to draft.'));
+      toastOk(status === 'published' ? t('Halaman diterbitkan', 'Page published') : t('Halaman dijadikan draf', 'Page set to draft'), tr(row.title, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: PageListItem) {
     const name = tr(row.title, lang);
     if (!await confirmDialog(t(`Hapus halaman "${name}" beserta semua section-nya?`, `Delete page "${name}" and all its sections?`))) return;
-    setError('');
     try {
       await api(`/admin/pages/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Halaman dihapus', 'Page deleted'), name);
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   function openCreate() {
     setForm(emptyForm());
     setFormErrors({});
-    setFormError('');
     setFormOpen(true);
   }
 
@@ -94,22 +85,18 @@ export default function AdminPages() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     try {
       const created = await api<PageData>('/admin/pages', {
         method: 'POST',
         body: { slug: form.slug.trim(), title: form.title, status: form.status },
       });
+      toastOk(t('Halaman dibuat', 'Page created'), tr(form.title, lang));
       setFormOpen(false);
       router.push(`/admin/pages/${created.id}`);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -182,11 +169,6 @@ export default function AdminPages() {
         action={{ label: t('Halaman baru', 'New page'), icon: 'plus', onClick: openCreate }}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <DataTable
@@ -198,11 +180,6 @@ export default function AdminPages() {
       {formOpen && (
         <AdminModal title={t('Halaman baru', 'New page')} onClose={() => setFormOpen(false)} small>
           <form className="admin-form" onSubmit={(event) => void submit(event)}>
-            {formError && (
-              <p className="form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <I18nInput
               label={t('Judul halaman', 'Page title')}
               value={form.title}

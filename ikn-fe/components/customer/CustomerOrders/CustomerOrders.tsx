@@ -9,6 +9,7 @@ import StatusBadge from '@/components/StatusBadge';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, type Envelope } from '@/lib/api';
+import { toastError, toastOk } from '@/components/Toast';
 import { tr } from '@/lib/cms';
 import type { PagedMeta } from '@/lib/cms';
 import { installmentLabel, isPartiallyPaid, isPickupOrder, isPortOrder, orderLabel, orderVariant, partiallyPaidLabel } from '@/lib/commerce';
@@ -111,7 +112,6 @@ export default function CustomerOrders() {
   const [groups, setGroups] = useState<Partial<OrderGroupCounts>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState('');
 
   const activeTab = TABS.find((item) => item.key === tab) ?? ALL_TAB;
@@ -153,28 +153,22 @@ export default function CustomerOrders() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 4500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function changeTab(next: TabKey) {
     setTab(next);
     setPage(1);
     router.replace(next === 'all' ? '/dashboard/pesanan' : `/dashboard/pesanan?tab=${next}`, { scroll: false });
   }
 
+  // Hasil aksi tampil sebagai toast: okText = judul, baris kedua = nomor pesanan.
   async function quickAction(order: OrderSummary, suffix: string, confirmText: string, okText: string) {
     if (busy || !await confirmDialog(confirmText)) return;
     setBusy(order.number);
-    setError('');
     try {
       await api(`/customer/orders/${encodeURIComponent(order.number)}${suffix}`, { method: 'POST' });
-      setNotice(okText);
+      toastOk(okText, order.number);
       await load();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy('');
     }
@@ -194,7 +188,7 @@ export default function CustomerOrders() {
           list.push({
             label: t('Batalkan', 'Cancel'),
             icon: 'close',
-            onClick: () => void quickAction(order, '/cancel', t(`Batalkan pesanan ${order.number}?`, `Cancel order ${order.number}?`), t('Pesanan dibatalkan.', 'Order cancelled.')),
+            onClick: () => void quickAction(order, '/cancel', t(`Batalkan pesanan ${order.number}?`, `Cancel order ${order.number}?`), t('Pesanan dibatalkan', 'Order cancelled')),
           });
         }
         break;
@@ -204,7 +198,7 @@ export default function CustomerOrders() {
           list.push({
             label: t('Batalkan', 'Cancel'),
             icon: 'close',
-            onClick: () => void quickAction(order, '/cancel', t(`Batalkan pesanan ${order.number}?`, `Cancel order ${order.number}?`), t('Pesanan dibatalkan.', 'Order cancelled.')),
+            onClick: () => void quickAction(order, '/cancel', t(`Batalkan pesanan ${order.number}?`, `Cancel order ${order.number}?`), t('Pesanan dibatalkan', 'Order cancelled')),
           });
         }
         break;
@@ -229,7 +223,7 @@ export default function CustomerOrders() {
                 pickup
                   ? t(`Pesanan ${order.number} sudah Anda ambil?`, `Have you picked up order ${order.number}?`)
                   : t(`Pesanan ${order.number} sudah Anda terima?`, `Have you received order ${order.number}?`),
-                pickup ? t('Terima kasih, pesanan ditandai sudah diambil.', 'Thank you, the order is marked as picked up.') : t('Terima kasih, pesanan ditandai diterima.', 'Thank you, the order is marked as received.'),
+                pickup ? t('Pesanan ditandai sudah diambil', 'Order marked as picked up') : t('Pesanan ditandai diterima', 'Order marked as received'),
               ),
           });
         }
@@ -246,7 +240,7 @@ export default function CustomerOrders() {
                 order,
                 '/complete',
                 t(`Selesaikan pesanan ${order.number}? Setelah selesai Anda bisa memberi ulasan.`, `Complete order ${order.number}? You can leave a review afterwards.`),
-                t('Pesanan selesai. Bagikan ulasan Anda.', 'Order completed. Share your review.'),
+                t('Pesanan selesai', 'Order completed'),
               ),
           });
         }
@@ -377,11 +371,6 @@ export default function CustomerOrders() {
         )}
       </div>
 
-      {notice && (
-        <p className={styles.notice} role="status">
-          <Icon name="check" size={16} /> {notice}
-        </p>
-      )}
       {error && (
         <p className="form-error" role="alert">
           {error}

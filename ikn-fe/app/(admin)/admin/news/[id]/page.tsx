@@ -13,6 +13,7 @@ import { tr, type PostCategory, type PostDetail } from '@/lib/cms';
 import { formatDateTime } from '@/lib/format';
 import { emptyForm, formFromPost, toLocalInput, toPayload, type NewsForm } from '../newsForm';
 import Select from '@/components/Select';
+import { toastError, toastOk } from '@/components/Toast';
 
 // Full-page news editor (WordPress style). `new` creates via POST /admin/news;
 // a numeric id loads and saves through GET/PUT /admin/news/{id}.
@@ -28,9 +29,7 @@ export default function AdminNewsEditor({ params }: { params: { id: string } }) 
   const [snapshot, setSnapshot] = useState<string>(() => JSON.stringify(emptyForm()));
   const [loading, setLoading] = useState(!isNew);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState<'save' | 'publish' | null>(null);
   const [categories, setCategories] = useState<PostCategory[]>([]);
 
@@ -95,34 +94,28 @@ export default function AdminNewsEditor({ params }: { params: { id: string } }) 
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   async function save(publish = false) {
     if (saving) return;
     setSaving(publish ? 'publish' : 'save');
-    setFormError('');
     setFormErrors({});
     const data = publish ? { ...form, isPublished: true } : form;
     try {
       if (post) {
         const saved = await api<PostDetail>(`/admin/news/${post.id}`, { method: 'PUT', body: toPayload(data) });
         applyPost(saved);
-        setNotice(publish ? t('Berita diterbitkan.', 'Post published.') : t('Berita tersimpan.', 'Post saved.'));
+        toastOk(publish ? t('Berita diterbitkan', 'Post published') : t('Berita disimpan', 'Post saved'), tr(saved.title, lang));
       } else {
         const created = await api<PostDetail>('/admin/news', { method: 'POST', body: toPayload(data) });
         applyPost(created);
+        toastOk(publish ? t('Berita diterbitkan', 'Post published') : t('Berita disimpan', 'Post saved'), tr(created.title, lang));
         router.replace(`/admin/news/${created.id}`);
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
         setFormErrors(err.errors);
-        setFormError(err.message || t('Periksa kembali isian yang ditandai.', 'Please check the highlighted fields.'));
+        toastError(err, t('Periksa kembali isian yang ditandai', 'Please check the highlighted fields'));
       } else {
-        setFormError(errorMessage(err));
+        toastError(err);
       }
     } finally {
       setSaving(null);
@@ -182,20 +175,9 @@ export default function AdminNewsEditor({ params }: { params: { id: string } }) 
         {dirty && <StatusBadge label={t('Belum disimpan', 'Unsaved changes')} tone="info" small />}
       </div>
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <form className="admin-form news-editor-form" onSubmit={submit}>
-        {formError && (
-          <p className="form-error" role="alert">
-            {formError}
-          </p>
-        )}
-
         <div className="news-editor">
           <div className="news-editor-main">
             <AdminCard>

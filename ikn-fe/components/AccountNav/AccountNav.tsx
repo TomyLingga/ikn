@@ -7,6 +7,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { t } from '@/lib/i18n';
 import Icon from '@/components/Icon';
+import { toastInfo } from '@/components/Toast';
 import type { IconName } from '@/lib/types';
 import styles from './AccountNav.module.css';
 
@@ -41,6 +42,7 @@ export default function AccountNav({ collapsed = false }: { collapsed?: boolean 
 
   function handleLogout() {
     logoutCustomer();
+    toastInfo(lang === 'en' ? 'You are logged out' : 'Anda sudah keluar');
     router.replace('/login');
   }
 

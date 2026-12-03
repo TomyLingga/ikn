@@ -18,6 +18,7 @@ import SessionLoader from '@/components/SessionLoader';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, apiUpload, ApiError, errorMessage } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { tr } from '@/lib/cms';
 import {
   activePayment,
@@ -85,8 +86,6 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [actionOk, setActionOk] = useState('');
   const [busy, setBusy] = useState(false);
 
   const [payments, setPayments] = useState<Payment[] | null>(null);
@@ -137,18 +136,17 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
   }, [order]);
 
   // rethrow = true: pemanggil (mis. form unggah bukti) ikut tahu bila gagal, agar berkas pilihannya tidak dikosongkan.
-  async function run(action: () => Promise<unknown>, okMessage?: string, rethrow = false) {
+  // Hasil aksi tampil sebagai toast: okMessage = judul, okBody = baris kedua (opsional).
+  async function run(action: () => Promise<unknown>, okMessage?: string, rethrow = false, okBody?: string) {
     if (busy) return;
     setBusy(true);
-    setActionError('');
-    setActionOk('');
     try {
       await action();
       setPayments(null); // riwayat pembayaran dimuat ulang saat dibuka lagi
       await load();
-      if (okMessage) setActionOk(okMessage);
+      if (okMessage) toastOk(okMessage, okBody);
     } catch (err) {
-      setActionError(errorMessage(err));
+      toastError(err);
       if (rethrow) throw err;
     } finally {
       setBusy(false);
@@ -159,20 +157,18 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
 
   // Aksi penawaran ongkir: gagal (409 FREIGHT_QUOTE_EXPIRED/STALE/NOT_ALLOWED) tetap memuat ulang order karena
   // status penawaran di server bisa sudah berubah (mis. ditandai kedaluwarsa).
-  async function runFreight(action: () => Promise<unknown>, okMessage: string) {
+  async function runFreight(action: () => Promise<unknown>, okMessage: string, okBody?: string) {
     if (busy) return;
     setBusy(true);
-    setActionError('');
-    setActionOk('');
     try {
       await action();
       setPayments(null);
-      setActionOk(okMessage);
+      toastOk(okMessage, okBody);
       setCounterOpen(false);
       setCounterAmount('');
       setCounterNote('');
     } catch (err) {
-      setActionError(errorMessage(err));
+      toastError(err);
     } finally {
       await load();
       setBusy(false);
@@ -185,12 +181,14 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
     const amount = toMinorInput(counterAmount, order.currency);
     if (amount == null || amount <= 0) {
       setCounterError(t('Isi harga balasan lebih dari 0.', 'Enter a counter price above 0.'));
+      toastWarn(t('Isi harga balasan lebih dari 0', 'Enter a counter price above 0'));
       return;
     }
     setCounterError('');
     void runFreight(
       () => api(path('/freight-quotes/counter'), { method: 'POST', body: { amount, note: counterNote.trim() || undefined } }),
-      t('Harga balasan terkirim. Tim kami akan menanggapinya.', 'Your counter price has been sent. Our team will respond.'),
+      t('Harga balasan terkirim', 'Counter price sent'),
+      t('Tim kami akan menanggapinya.', 'Our team will respond.'),
     );
   }
 
@@ -204,7 +202,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
     let active = true;
     api<Payment[]>(`/customer/orders/${encodeURIComponent(number)}/payments`)
       .then((list) => active && setPayments(list))
-      .catch((err) => active && setActionError(errorMessage(err)));
+      .catch((err) => active && toastError(err));
     return () => {
       active = false;
     };
@@ -220,18 +218,18 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
       .map((item) => ({ productSlug: item.productSlug, rating: ratings[item.productSlug] ?? 0, body: (bodies[item.productSlug] || '').trim() || null }));
     if (reviews.length === 0) {
       setReviewError(t('Pilih jumlah bintang untuk minimal satu produk.', 'Choose a star rating for at least one product.'));
+      toastWarn(t('Pilih jumlah bintang untuk minimal satu produk', 'Choose a star rating for at least one product'));
       return;
     }
     setBusy(true);
     setReviewError('');
     setBodyErrors({});
-    setActionOk('');
     try {
       await api(path('/reviews'), { method: 'POST', body: { reviews } });
       setRatings({});
       setBodies({});
       await load();
-      setActionOk(t('Terima kasih, ulasan Anda sudah dikirim.', 'Thank you, your review has been submitted.'));
+      toastOk(t('Ulasan terkirim', 'Review submitted'), t('Terima kasih atas ulasan Anda.', 'Thank you for your review.'));
     } catch (err) {
       // 422 per produk (reviews.N.body: > 255 karakter / kata kasar) ditampilkan di bawah kotak teksnya.
       if (err instanceof ApiError && err.status === 422 && err.errors) {
@@ -242,9 +240,9 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
           if (slug && messages[0]) perProduct[slug] = messages[0];
         }
         setBodyErrors(perProduct);
-        setReviewError(Object.keys(perProduct).length ? t('Periksa ulasan yang ditandai.', 'Please check the marked reviews.') : err.message);
+        toastError(Object.keys(perProduct).length ? t('Periksa ulasan yang ditandai.', 'Please check the marked reviews.') : err.message);
       } else {
-        setReviewError(errorMessage(err));
+        toastError(err);
       }
     } finally {
       setBusy(false);
@@ -280,7 +278,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('installmentId', String(row.id));
-    return run(() => apiUpload(path('/proof'), fd), t('Bukti pembayaran terkirim.', 'Payment proof submitted.'), true);
+    return run(() => apiUpload(path('/proof'), fd), t('Bukti pembayaran terkirim', 'Payment proof submitted'), true);
   };
   const payment = activePayment(order);
   const address = deliveryAddress(order.shippingAddress);
@@ -332,7 +330,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
           const fd = new FormData();
           fd.append('file', file);
           if (payment?.id && payment.status === 'pending') fd.append('paymentId', String(payment.id));
-          return run(() => apiUpload(path('/proof'), fd), t('Bukti pembayaran terkirim.', 'Payment proof submitted.'), true);
+          return run(() => apiUpload(path('/proof'), fd), t('Bukti pembayaran terkirim', 'Payment proof submitted'), true);
         }}
       />
       {canChangePaymentMethod(order) && paymentMethods.length > 1 && order.currency !== 'USD' && (
@@ -374,7 +372,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                   onClick={() =>
                     void run(
                       () => api(path('/payments'), { method: 'POST', body: { paymentMethodCode: newMethod, bankAccountId: newBank || undefined } }),
-                      t('Metode pembayaran diperbarui.', 'Payment method updated.'),
+                      t('Metode pembayaran diperbarui', 'Payment method updated'),
                     ).then(() => setChangeMethod(false))
                   }
                 >
@@ -468,17 +466,6 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
         </section>
       )}
 
-      {actionError && (
-        <p className="form-error no-print" role="alert">
-          {actionError}
-        </p>
-      )}
-      {actionOk && (
-        <p className={`${styles.ok} no-print`} role="status">
-          <Icon name="check" size={18} /> {actionOk}
-        </p>
-      )}
-
       <div className={`acct-detail-grid ${styles.grid}`}>
         <div className="acct-detail-main">
           {awaitingFreight && (
@@ -547,7 +534,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                             disabled={busy}
                             onClick={async () => {
                               if (await confirmDialog(t(`Setujui penawaran ongkir ${formatIDR(activeQuote.total)}? Total pesanan dihitung ulang dan instruksi pembayaran dibuat.`, `Accept the freight quote of ${formatIDR(activeQuote.total)}? The order total is recalculated and payment instructions are issued.`))) {
-                              void runFreight(() => api(path(`/freight-quotes/${activeQuote.id}/accept`), { method: 'POST' }), t('Penawaran ongkir disetujui. Silakan lanjutkan pembayaran.', 'Freight quote accepted. Please proceed with the payment.'));
+                              void runFreight(() => api(path(`/freight-quotes/${activeQuote.id}/accept`), { method: 'POST' }), t('Penawaran ongkir disetujui', 'Freight quote accepted'), t('Silakan lanjutkan pembayaran.', 'Please proceed with the payment.'));
                               }
                             }}
                           >
@@ -566,7 +553,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                             disabled={busy}
                             onClick={async () => {
                               if (await confirmDialog(t('Batalkan pesanan ini?', 'Cancel this order?'))) {
-                                void run(() => api(path('/cancel'), { method: 'POST' }), t('Pesanan dibatalkan.', 'Order cancelled.'));
+                                void run(() => api(path('/cancel'), { method: 'POST' }), t('Pesanan dibatalkan', 'Order cancelled'), false, order.number);
                               }
                             }}
                           >
@@ -625,7 +612,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                           disabled={busy}
                           onClick={async () => {
                             if (await confirmDialog(t('Batalkan pesanan ini?', 'Cancel this order?'))) {
-                              void run(() => api(path('/cancel'), { method: 'POST' }), t('Pesanan dibatalkan.', 'Order cancelled.'));
+                              void run(() => api(path('/cancel'), { method: 'POST' }), t('Pesanan dibatalkan', 'Order cancelled'), false, order.number);
                             }
                           }}
                         >
@@ -709,7 +696,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                       onClick={async () => {
                         const question = pickup ? t('Pesanan ini sudah Anda ambil di pabrik?', 'Have you picked up this order at the factory?') : t('Pesanan ini sudah Anda terima?', 'Have you received this order?');
                         if (await confirmDialog(question)) {
-                          void run(() => api(path('/confirm-received'), { method: 'POST' }), pickup ? t('Pesanan ditandai sudah diambil.', 'Order marked as picked up.') : t('Pesanan ditandai diterima.', 'Order marked as received.'));
+                          void run(() => api(path('/confirm-received'), { method: 'POST' }), pickup ? t('Pesanan ditandai sudah diambil', 'Order marked as picked up') : t('Pesanan ditandai diterima', 'Order marked as received'));
                         }
                       }}
                     >
@@ -721,7 +708,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                       type="button"
                       className={styles.primaryBtn}
                       disabled={busy}
-                      onClick={() => void run(() => api(path('/complete'), { method: 'POST' }), t('Pesanan selesai. Bagikan ulasan Anda di bawah.', 'Order completed. Share your review below.'))}
+                      onClick={() => void run(() => api(path('/complete'), { method: 'POST' }), t('Pesanan selesai', 'Order completed'), false, t('Bagikan ulasan Anda di bawah.', 'Share your review below.'))}
                     >
                       <Icon name="checkCircle" size={17} /> {t('Selesaikan pesanan', 'Complete order')}
                     </button>
@@ -1182,7 +1169,7 @@ export default function CustomerOrderDetail({ number }: { number: string }) {
                   disabled={busy}
                   onClick={async () => {
                     if (await confirmDialog(t('Batalkan pesanan ini?', 'Cancel this order?'))) {
-                      void run(() => api(path('/cancel'), { method: 'POST' }), t('Pesanan dibatalkan.', 'Order cancelled.'));
+                      void run(() => api(path('/cancel'), { method: 'POST' }), t('Pesanan dibatalkan', 'Order cancelled'), false, order.number);
                     }
                   }}
                 >

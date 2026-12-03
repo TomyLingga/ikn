@@ -10,6 +10,7 @@ import { api, apiPaged, ApiError, errorMessage, uploadMedia } from '@/lib/api';
 import type { MediaItem, PagedMeta } from '@/lib/cms';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import { FileLink } from '@/components/FileViewer';
+import { toastError, toastInfo, toastOk } from '@/components/Toast';
 
 type MediaFilter = '' | 'image' | 'video' | 'document';
 
@@ -26,7 +27,6 @@ export default function AdminMediaLibrary() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,23 +47,16 @@ export default function AdminMediaLibrary() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   async function upload(file: File) {
     setUploading(true);
-    setError('');
     try {
       const collection = file.type.startsWith('image/') ? 'general' : 'documents';
       const media = await uploadMedia(file, collection);
-      setNotice(`${media.originalName} ${t('berhasil diunggah.', 'uploaded successfully.')}`);
+      toastOk(t('Berkas diunggah', 'File uploaded'), media.originalName);
       if (page !== 1) setPage(1);
       else await load();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err, t('Gagal mengunggah berkas', 'Upload failed'));
     } finally {
       setUploading(false);
     }
@@ -71,21 +64,21 @@ export default function AdminMediaLibrary() {
 
   async function remove(item: MediaItem) {
     if (!await confirmDialog(t(`Hapus berkas "${item.originalName}"?`, `Delete file "${item.originalName}"?`))) return;
-    setError('');
     try {
       await api(`/admin/media/${item.id}`, { method: 'DELETE' });
-      setNotice(t('Berkas dihapus.', 'File deleted.'));
+      toastOk(t('Berkas dihapus', 'File deleted'), item.originalName);
       await load();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.code === 'MEDIA_IN_USE') {
-        setError(
-          `${err.message} ${t(
+        toastError(
+          t(
             'Lepaskan berkas dari halaman/berita/galeri yang memakainya sebelum menghapus.',
             'Detach the file from the pages/posts/gallery items that use it before deleting.',
-          )}`,
+          ),
+          err.message,
         );
       } else {
-        setError(errorMessage(err));
+        toastError(err);
       }
     }
   }
@@ -93,9 +86,9 @@ export default function AdminMediaLibrary() {
   async function copyUrl(item: MediaItem) {
     try {
       await navigator.clipboard.writeText(item.url);
-      setNotice(t('URL disalin ke clipboard.', 'URL copied to clipboard.'));
+      toastInfo(t('URL disalin', 'URL copied'), item.originalName);
     } catch {
-      setError(t('Tidak dapat menyalin URL. Salin manual dari tombol Buka.', 'Could not copy the URL. Copy it manually from the Open button.'));
+      toastError(t('Salin manual dari tombol Buka.', 'Copy it manually from the Open button.'), t('Tidak dapat menyalin URL', 'Could not copy the URL'));
     }
   }
 
@@ -116,11 +109,6 @@ export default function AdminMediaLibrary() {
         )}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <div style={{ marginBottom: 22 }}>
@@ -144,8 +132,7 @@ export default function AdminMediaLibrary() {
       <div style={{ marginBottom: 22 }}>
         <AdminCard title={t('Tautkan dari URL (tanpa unggah)', 'Link from a URL (no upload)')}>
           <MediaUrlForm
-            onDone={(media) => {
-              setNotice(t(`"${media.originalName}" ditambahkan dari URL.`, `"${media.originalName}" added from URL.`));
+            onDone={() => {
               setPage(1);
               void load();
             }}

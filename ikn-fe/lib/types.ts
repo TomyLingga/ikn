@@ -33,6 +33,7 @@ export type IconName =
   | 'edit'
   | 'alert'
   | 'help'
+  | 'info'
   | 'pause'
   | 'eye'
   | 'eyeOff'

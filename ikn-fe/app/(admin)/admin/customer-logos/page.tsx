@@ -10,6 +10,7 @@ import { api, ApiError, errorMessage } from '@/lib/api';
 import type { CustomerLogoData, MediaSummary } from '@/lib/cms';
 import { confirmDialog } from '@/components/ConfirmDialog';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface LogoForm {
   name: string;
@@ -46,7 +47,6 @@ export default function AdminCustomerLogos() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<LogoForm>(emptyForm);
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -68,7 +68,6 @@ export default function AdminCustomerLogos() {
     setEditingId(row ? row.id : null);
     setForm(row ? formFromRow(row) : { ...emptyForm(), sortOrder: rows.length });
     setFormErrors({});
-    setFormError('');
     setFormOpen(true);
   }
 
@@ -81,49 +80,46 @@ export default function AdminCustomerLogos() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     try {
       if (editingId) {
         await api(`/admin/customer-logos/${editingId}`, { method: 'PUT', body: toPayload(form) });
+        toastOk(t('Logo pelanggan diperbarui', 'Customer logo updated'), form.name.trim());
       } else {
         await api('/admin/customer-logos', { method: 'POST', body: toPayload(form) });
+        toastOk(t('Logo pelanggan ditambahkan', 'Customer logo added'), form.name.trim());
       }
       await refresh();
       closeForm();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleActive(row: CustomerLogoData) {
-    setError('');
     try {
       await api(`/admin/customer-logos/${row.id}`, {
         method: 'PUT',
         body: toPayload({ ...formFromRow(row), isActive: !row.isActive }),
       });
+      toastOk(row.isActive ? t('Logo dinonaktifkan', 'Logo deactivated') : t('Logo diaktifkan', 'Logo activated'), row.name);
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
   async function remove(row: CustomerLogoData) {
     if (!await confirmDialog(t(`Hapus logo "${row.name}"?`, `Delete logo "${row.name}"?`))) return;
-    setError('');
     try {
       await api(`/admin/customer-logos/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Logo dihapus', 'Logo deleted'), row.name);
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     }
   }
 
@@ -193,11 +189,6 @@ export default function AdminCustomerLogos() {
       {formOpen && (
         <AdminModal title={editingId ? t('Edit logo pelanggan', 'Edit customer logo') : t('Tambah logo pelanggan', 'Add customer logo')} onClose={closeForm}>
           <form className="admin-form" onSubmit={(event) => void submit(event)}>
-            {formError && (
-              <p className="form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <label>
               <span className="field-label">{t('Nama pelanggan', 'Customer name')}</span>
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={120} />

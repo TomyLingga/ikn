@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/Icon';
+import { toastOk } from '@/components/Toast';
 import { useCart, isSellable } from '@/components/CartProvider';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
@@ -27,7 +28,6 @@ export default function AddToCart({ product }: { product: Product }) {
   const askSeller = () => openChat({ type: 'product', slug: product.slug, label: tr(product.name, lang), image: product.image });
   const moq = Math.max(1, product.moq || 1);
   const [qty, setQty] = useState(moq);
-  const [added, setAdded] = useState(false);
   // Minta penawaran/sampel (ASUMSI A-100, A-101): tamu ke /permintaan/..., portal tetap di /dashboard/permintaan/...
   const rfqHref = requestFormHref('rfq', shop.portal, product.slug);
   const sampleHref = requestFormHref('sample', shop.portal, product.slug);
@@ -138,9 +138,9 @@ export default function AddToCart({ product }: { product: Product }) {
   const price = productPrice(product);
 
   function handleAdd() {
-    if (!add(product, clamp(qty))) return;
-    setAdded(true);
-    window.setTimeout(() => setAdded(false), 2200);
+    const amount = clamp(qty);
+    if (!add(product, amount)) return;
+    toastOk(t('Ditambahkan ke keranjang', 'Added to cart'), `${tr(product.name, lang)} · ${formatNumber(amount, lang)} ${product.unit}`);
   }
 
   // "Beli sekarang": masukkan ke keranjang lalu langsung ke checkout (di portal tetap di dalam portal).
@@ -182,7 +182,7 @@ export default function AddToCart({ product }: { product: Product }) {
           </p>
           <div className="pd-buy-actions pd-buy-row">
             <button type="button" className="btn btn-line btn-block" onClick={handleAdd}>
-              {added ? <>{t('Ditambahkan', 'Added')} <Icon name="check" /></> : <><Icon name="bag" /> {t('Tambah ke keranjang', 'Add to cart')}</>}
+              <Icon name="bag" /> {t('Tambah ke keranjang', 'Add to cart')}
             </button>
             <button type="button" className="btn btn-solid btn-block" onClick={handleBuyNow}>
               {t('Beli sekarang', 'Buy now')} <Icon name="arrow" />
@@ -203,7 +203,7 @@ export default function AddToCart({ product }: { product: Product }) {
       ) : (
         <div className="pd-buy-actions">
           <button type="button" className="btn btn-solid btn-block" onClick={handleAdd}>
-            {added ? <>{t('Ditambahkan', 'Added')} <Icon name="check" /></> : <>{t('Tambah ke keranjang', 'Add to cart')} <Icon name="plus" /></>}
+            {t('Tambah ke keranjang', 'Add to cart')} <Icon name="plus" />
           </button>
           <Link href={shop.cart} className="btn btn-line btn-block">
             {t('Lihat keranjang', 'View cart')} <Icon name="arrow" />

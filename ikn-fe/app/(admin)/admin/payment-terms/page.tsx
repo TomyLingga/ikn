@@ -15,6 +15,7 @@ import type { DeliveryTermMarket } from '@/lib/types';
 import NumberInput from '@/components/NumberInput';
 import InstallmentEditor, { installmentPayload, installmentRowsFromSchedule, installmentScheduleValid, type InstallmentFormRow } from '@/components/admin/InstallmentEditor';
 import { formatPercent } from '@/lib/commerce';
+import { toastError, toastOk } from '@/components/Toast';
 
 interface TermForm {
   code: string;
@@ -60,12 +61,10 @@ export default function AdminPaymentTerms() {
   const [rows, setRows] = useState<PaymentTermRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<{ term: PaymentTermRow | null } | null>(null);
   const [form, setForm] = useState<TermForm>(() => emptyTerm(0));
   const [formErrors, setFormErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -83,16 +82,9 @@ export default function AdminPaymentTerms() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   function openForm(term: PaymentTermRow | null) {
     setForm(term ? formFromRow(term) : emptyTerm(rows.length));
     setFormErrors({});
-    setFormError('');
     setModal({ term });
   }
 
@@ -100,7 +92,6 @@ export default function AdminPaymentTerms() {
     event.preventDefault();
     if (!modal || saving) return;
     setSaving(true);
-    setFormError('');
     setFormErrors({});
     const body: PaymentTermPayload = {
       ...(modal.term ? {} : { code: form.code.trim().toLowerCase() }),
@@ -114,16 +105,12 @@ export default function AdminPaymentTerms() {
     try {
       if (modal.term) await api(`/admin/payment-terms/${modal.term.id}`, { method: 'PUT', body });
       else await api('/admin/payment-terms', { method: 'POST', body });
+      toastOk(modal.term ? t('Syarat pembayaran diperbarui', 'Payment term updated') : t('Syarat pembayaran ditambahkan', 'Payment term added'), tr(body.name, lang));
       await refresh();
-      setNotice(modal.term ? t('Syarat pembayaran diperbarui.', 'Payment term updated.') : t('Syarat pembayaran ditambahkan.', 'Payment term added.'));
       setModal(null);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setFormErrors(err.errors);
-        setFormError(err.message);
-      } else {
-        setFormError(errorMessage(err));
-      }
+      if (err instanceof ApiError && err.status === 422) setFormErrors(err.errors);
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -131,12 +118,12 @@ export default function AdminPaymentTerms() {
 
   async function toggle(row: PaymentTermRow) {
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/payment-terms/${row.id}`, { method: 'PUT', body: payloadFrom(row, { isActive: !row.isActive }) });
+      toastOk(row.isActive ? t('Syarat pembayaran dinonaktifkan', 'Payment term deactivated') : t('Syarat pembayaran diaktifkan', 'Payment term activated'), tr(row.name, lang));
       await refresh();
     } catch (err) {
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -145,14 +132,13 @@ export default function AdminPaymentTerms() {
   async function remove(row: PaymentTermRow) {
     if (!(await confirmDialog(t(`Hapus syarat pembayaran "${tr(row.name, lang)}"?`, `Delete payment term "${tr(row.name, lang)}"?`)))) return;
     setBusy(true);
-    setError('');
     try {
       await api(`/admin/payment-terms/${row.id}`, { method: 'DELETE' });
+      toastOk(t('Syarat pembayaran dihapus', 'Payment term deleted'), tr(row.name, lang));
       await refresh();
-      setNotice(t('Syarat pembayaran dihapus.', 'Payment term deleted.'));
     } catch (err) {
       // 409 PAYMENT_TERM_IN_USE: pesan server menjelaskan bahwa syarat sudah dipakai order; nonaktifkan saja.
-      setError(errorMessage(err));
+      toastError(err);
     } finally {
       setBusy(false);
     }
@@ -223,11 +209,6 @@ export default function AdminPaymentTerms() {
         action={{ label: t('Tambah syarat', 'Add term'), icon: 'plus', onClick: () => openForm(null) }}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <DataTable
@@ -241,11 +222,6 @@ export default function AdminPaymentTerms() {
       {modal && (
         <AdminModal title={modal.term ? `${t('Edit syarat pembayaran', 'Edit payment term')}: ${tr(modal.term.name, lang)}` : t('Tambah syarat pembayaran', 'Add payment term')} onClose={() => setModal(null)} width={760}>
           <form className="admin-form" onSubmit={(e) => void submit(e)}>
-            {formError && (
-              <p className="admin-form-error" role="alert">
-                {formError}
-              </p>
-            )}
             <div className="admin-form-row">
               <label>
                 <span className="field-label">{t('Kode', 'Code')} *</span>

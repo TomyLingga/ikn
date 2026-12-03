@@ -8,6 +8,7 @@ import AuthPage, { authStyles as styles } from '@/components/auth';
 import { useLang } from '@/components/LanguageProvider';
 import { emailError } from '@/lib/validation';
 import { api, errorMessage } from '@/lib/api';
+import { toastError, toastOk } from '@/components/Toast';
 
 // Lupa password: POST /auth/password/forgot (selalu 200; tautan reset dikirim lewat email).
 export default function ForgotPasswordPage() {
@@ -22,18 +23,17 @@ export default function ForgotPasswordPage() {
     setReady(true);
   }, []);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState('');
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    setError('');
     try {
       await api('/auth/password/forgot', { method: 'POST', body: { email } });
       setSent(true);
+      toastOk(t('Permintaan terkirim', 'Request sent'), t('Cek email Anda.', 'Check your email.'));
     } catch (err) {
-      setError(errorMessage(err, t('Permintaan gagal. Coba lagi.', 'Request failed. Please try again.')));
+      toastError(errorMessage(err, t('Permintaan gagal. Coba lagi.', 'Request failed. Please try again.')));
     } finally {
       setBusy(false);
     }
@@ -66,7 +66,6 @@ export default function ForgotPasswordPage() {
         </div>
       ) : (
         <form className={styles.form} onSubmit={handleSubmit}>
-          {error && <p className={styles.error} role="alert"><Icon name="close" size={16} /> {error}</p>}
           <label className={styles.field}>
             <span>Email</span>
             <input name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setEmailTouched(true)} placeholder="nama@perusahaan.com" aria-invalid={emailTouched && !!emailError(email, lang)} className={emailTouched && emailError(email, lang) ? styles.invalid : undefined} />

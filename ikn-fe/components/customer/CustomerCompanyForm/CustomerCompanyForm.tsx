@@ -8,6 +8,7 @@ import Select from '@/components/Select';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
+import { toastError, toastOk } from '@/components/Toast';
 import { countryName, DEFAULT_COUNTRY, useCountries } from '@/lib/countries';
 import type { CustomerProfile } from '@/lib/types';
 
@@ -33,8 +34,6 @@ export default function CustomerCompanyForm() {
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
 
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   function fill(data: CustomerProfile) {
@@ -71,8 +70,6 @@ export default function CustomerCompanyForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
-    setSaved(false);
-    setSaveError(null);
     setErrors({});
     try {
       const updated = await api<CustomerProfile>('/customer/profile/company', {
@@ -88,12 +85,11 @@ export default function CustomerCompanyForm() {
         },
       });
       fill(updated);
-      setSaved(true);
+      toastOk(t('Profil perusahaan disimpan', 'Company profile saved'));
       void refresh();
-      window.setTimeout(() => setSaved(false), 2500);
     } catch (err) {
       setErrors(fieldErrors(err));
-      setSaveError(errorMessage(err));
+      toastError(err);
     } finally {
       setSaving(false);
     }
@@ -183,9 +179,8 @@ export default function CustomerCompanyForm() {
                 'Country and company address can be changed until the account is approved. The admin sets the market (local or export) from this country.',
               )}
         </p>
-        {saveError && <p className="form-error" role="alert">{saveError}</p>}
         <button type="submit" className="btn btn-solid" disabled={saving}>
-          {saving ? t('Menyimpan…', 'Saving…') : saved ? <>{t('Tersimpan', 'Saved')} <Icon name="check" /></> : <>{t('Simpan perusahaan', 'Save company')} <Icon name="arrow" /></>}
+          {saving ? t('Menyimpan…', 'Saving…') : <>{t('Simpan perusahaan', 'Save company')} <Icon name="arrow" /></>}
         </button>
       </form>
     </div>

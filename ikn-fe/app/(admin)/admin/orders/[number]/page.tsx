@@ -47,6 +47,7 @@ import { confirmDialog } from '@/components/ConfirmDialog';
 import Select from '@/components/Select';
 import { FileLink } from '@/components/FileViewer';
 import NumberInput from '@/components/NumberInput';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 
 type Modal =
   | { type: 'cancel' }
@@ -103,8 +104,10 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState('');
+  // Hanya pesan isian modal yang belum lengkap; hasil aksi (berhasil/gagal) tampil sebagai toast.
   const [actionError, setActionError] = useState('');
-  const [actionOk, setActionOk] = useState('');
+  // Lampiran yang gagal diunggah saat "Tandai dikirim": tetap tampil di halaman sampai aksi berikutnya dimulai.
+  const [uploadFailures, setUploadFailures] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
 
@@ -136,8 +139,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
   const [poNumber, setPoNumber] = useState('');
   const [poDate, setPoDate] = useState('');
   const [poBusy, setPoBusy] = useState(false);
-  const [docNotice, setDocNotice] = useState('');
-  const [docError, setDocError] = useState('');
   const [pfErrors, setPfErrors] = useState<Partial<Record<keyof ProformaPayload, string>>>({});
   // Penawaran ongkir CIF (ASUMSI A-89): editor baris + masa berlaku + catatan; `freightValidDays` dari pengaturan commerce.
   const [fqLines, setFqLines] = useState<FreightLineForm[]>([]);
@@ -210,13 +211,11 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     event.preventDefault();
     if (poBusy) return;
     setPoBusy(true);
-    setDocError('');
-    setDocNotice('');
     try {
       setOrder(await api<Order>(`${orderPath}/purchase-order`, { method: 'PUT', body: { poNumber: poNumber.trim() || null, poDate: poNumber.trim() && poDate ? poDate : null } }));
-      setDocNotice(t('Nomor PO/kontrak disimpan.', 'PO/contract number saved.'));
+      toastOk(t('Nomor PO/kontrak disimpan', 'PO/contract number saved'), poNumber.trim() || undefined);
     } catch (err) {
-      setDocError(actionErrorText(err, lang));
+      toastError(actionErrorText(err, lang));
     } finally {
       setPoBusy(false);
     }
@@ -225,15 +224,13 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
   async function savePacking() {
     if (packingBusy) return;
     setPackingBusy(true);
-    setDocError('');
-    setDocNotice('');
     setPackingErrors({});
     try {
       setOrder(await api<Order>(`${orderPath}/packing`, { method: 'PUT', body: packingPayload(packing) }));
-      setDocNotice(t('Rincian palet & batch disimpan.', 'Pallet & batch details saved.'));
+      toastOk(t('Rincian palet & batch disimpan', 'Pallet & batch details saved'));
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) setPackingErrors(err.errors);
-      setDocError(actionErrorText(err, lang));
+      toastError(actionErrorText(err, lang));
     } finally {
       setPackingBusy(false);
     }
@@ -255,7 +252,14 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     setExtendHours('24');
     setDueAt('');
     setActionError('');
+    setUploadFailures('');
     setModal(next);
+  }
+
+  /** Isian modal belum lengkap: pesan tetap tampil di modal, toast memberi tahu bahwa aksi belum dijalankan. */
+  function invalid(message: string) {
+    setActionError(message);
+    toastWarn(message.replace(/\.$/, ''));
   }
 
   // Proforma invoice (ASUMSI A-88): formulir diisi dari proforma terakhir; untuk proforma pertama, pelabuhan muat dan syarat
@@ -293,19 +297,18 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     const wasExisting = !!order.proforma;
     setBusy(true);
     setActionError('');
-    setActionOk('');
+    setUploadFailures('');
     setPfErrors({});
     try {
       await api(`${orderPath}/proforma`, { method: 'PUT', body });
+      toastOk(
+        wasExisting ? t('Proforma disimpan sebagai revisi baru', 'Proforma saved as a new revision') : t('Proforma invoice dibuat', 'Proforma invoice created'),
+        t('Customer dikirimi email dan notifikasi.', 'The customer has been emailed and notified.'),
+      );
       await refresh();
       setModal(null);
-      setActionOk(
-        wasExisting
-          ? t('Proforma disimpan sebagai revisi baru. Customer dikirimi email dan notifikasi.', 'Proforma saved as a new revision. The customer has been emailed and notified.')
-          : t('Proforma invoice dibuat. Customer dikirimi email dan notifikasi.', 'Proforma invoice created. The customer has been emailed and notified.'),
-      );
     } catch (err) {
-      // 422: pesan per field di bawah isian; 409 PROFORMA_NOT_ALLOWED (order batal/kedaluwarsa) dan galat lain di atas tombol.
+      // 422: pesan per field di bawah isian; 409 PROFORMA_NOT_ALLOWED (order batal/kedaluwarsa) dan galat lain lewat toast.
       if (err instanceof ApiError && err.status === 422 && err.errors) {
         const next: Partial<Record<keyof ProformaPayload, string>> = {};
         for (const [key, messages] of Object.entries(err.errors)) {
@@ -313,25 +316,26 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
         }
         setPfErrors(next);
       }
-      setActionError(actionErrorText(err, lang));
+      toastError(actionErrorText(err, lang));
     } finally {
       setBusy(false);
     }
   }
 
-  async function run(action: () => Promise<unknown>, okMessage: string) {
+  /** Jalankan aksi; berhasil = toast `okTitle` (+ `okBody` sebagai baris kedua), gagal = toast galat. */
+  async function run(action: () => Promise<unknown>, okTitle: string, okBody?: string) {
     if (busy) return;
     setBusy(true);
     setActionError('');
-    setActionOk('');
+    setUploadFailures('');
     try {
       await action();
+      toastOk(okTitle, okBody);
       refreshAdminBadges(); // terima/tolak pembayaran atau batal order mengubah antrean verifikasi di sidebar
       await refresh();
-      setActionOk(okMessage);
       setModal(null);
     } catch (err) {
-      setActionError(actionErrorText(err, lang));
+      toastError(actionErrorText(err, lang));
       // 409 (status/penawaran sudah berubah di tempat lain): muat ulang order agar tombol dan angka sesuai keadaan terbaru.
       if (err instanceof ApiError && err.status === 409) {
         refreshAdminBadges();
@@ -396,29 +400,30 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     else if (fqTotal <= 0) errors.total = t('Total penawaran harus lebih dari 0.', 'The quote total must be above 0.');
     if (Object.keys(errors).length > 0) {
       setFqErrors(errors);
+      toastWarn(t('Periksa isian penawaran ongkir', 'Check the freight quote fields'));
       return;
     }
     setBusy(true);
     setActionError('');
-    setActionOk('');
+    setUploadFailures('');
     setFqErrors({});
     try {
       await api(`${orderPath}/freight-quotes`, {
         method: 'POST',
         body: { lines: lines.map((line) => ({ label: line.label, amount: line.amount as number })), validUntil: fqValidUntil || undefined, note: fqNote.trim() || undefined },
       });
+      toastOk(t('Penawaran ongkir dikirim', 'Freight quote sent'), t('Customer dikirimi email dan notifikasi.', 'The customer has been emailed and notified.'));
       refreshAdminBadges();
       await refresh();
       setModal(null);
-      setActionOk(t('Penawaran ongkir dikirim. Customer dikirimi email dan notifikasi.', 'Freight quote sent. The customer has been emailed and notified.'));
     } catch (err) {
-      // 422: pesan per field (lines.N.label/amount, validUntil, note) di bawah isian; 409 FREIGHT_QUOTE_NOT_ALLOWED di atas tombol.
+      // 422: pesan per field (lines.N.label/amount, validUntil, note) di bawah isian; 409 FREIGHT_QUOTE_NOT_ALLOWED lewat toast.
       if (err instanceof ApiError && err.status === 422 && err.errors) {
         const next: Record<string, string> = {};
         for (const [key, messages] of Object.entries(err.errors)) if (messages[0]) next[key] = messages[0];
         setFqErrors(next);
       }
-      setActionError(actionErrorText(err, lang));
+      toastError(actionErrorText(err, lang));
       if (err instanceof ApiError && err.status === 409) {
         refreshAdminBadges();
         await refresh();
@@ -433,11 +438,13 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     if (modal?.type !== 'freightExtend') return;
     if (!fqValidUntil) {
       setFqErrors({ validUntil: t('Tanggal wajib diisi.', 'Date is required.') });
+      toastWarn(t('Tanggal berlaku belum diisi', 'The validity date is missing'));
       return;
     }
     void run(
       () => api(`${orderPath}/freight-quotes/${modal.quote.id}/extend`, { method: 'PUT', body: { validUntil: fqValidUntil } }),
-      t('Masa berlaku penawaran diperpanjang. Customer sudah diberi tahu.', 'Quote validity extended. The customer has been notified.'),
+      t('Masa berlaku penawaran diperpanjang', 'Quote validity extended'),
+      t('Customer sudah diberi tahu.', 'The customer has been notified.'),
     );
   }
 
@@ -449,23 +456,27 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
       ),
     );
     if (!ok) return;
-    void run(() => api(`${orderPath}/freight-quotes/${quote.id}/accept`, { method: 'POST' }), t('Harga balasan diterima. Order menunggu pembayaran.', 'Counter price accepted. The order is awaiting payment.'));
+    void run(
+      () => api(`${orderPath}/freight-quotes/${quote.id}/accept`, { method: 'POST' }),
+      t('Harga balasan diterima', 'Counter price accepted'),
+      t('Order menunggu pembayaran.', 'The order is awaiting payment.'),
+    );
   }
 
   function changeStatus(status: 'processing' | 'shipped' | 'delivered' | 'completed', extra: Record<string, string | null> = {}) {
     void run(
       () => api(`${orderPath}/status`, { method: 'POST', body: { status, ...extra } }),
-      t(`Status order diubah menjadi ${orderLabel(status, variant).id}.`, `Order status changed to ${orderLabel(status, variant).en}.`),
+      t(`Status order diubah menjadi ${orderLabel(status, variant).id}`, `Order status changed to ${orderLabel(status, variant).en}`),
     );
   }
 
   function submitCancel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!reason.trim()) {
-      setActionError(t('Alasan pembatalan wajib diisi.', 'Cancellation reason is required.'));
+      invalid(t('Alasan pembatalan wajib diisi.', 'Cancellation reason is required.'));
       return;
     }
-    void run(() => api(`${orderPath}/cancel`, { method: 'POST', body: { reason: reason.trim() } }), t('Order dibatalkan.', 'Order cancelled.'));
+    void run(() => api(`${orderPath}/cancel`, { method: 'POST', body: { reason: reason.trim() } }), t('Order dibatalkan', 'Order cancelled'));
   }
 
   // Unggah satu lampiran (multipart) ke POST /admin/orders/{number}/attachments.
@@ -482,7 +493,7 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     const files = shipFiles;
     setBusy(true);
     setActionError('');
-    setActionOk('');
+    setUploadFailures('');
     try {
       // Loco: tanpa kurir dan resi (server tidak mewajibkannya untuk order pickup). FOB/CIF: nama kapal + nomor B/L wajib,
       // voyage dan tanggal B/L opsional; server mengisi trackingNumber dengan nomor B/L (kontrak 11.11).
@@ -496,7 +507,7 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
       await api(`${orderPath}/status`, { method: 'POST', body: { status: 'shipped', ...shipping, ...pallets, note: note.trim() || null } });
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) setPackingErrors(err.errors);
-      setActionError(actionErrorText(err, lang));
+      toastError(actionErrorText(err, lang));
       setBusy(false);
       return;
     }
@@ -520,19 +531,20 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
       : port
         ? t('Order ditandai dimuat ke kapal', 'Order marked as shipped on board')
         : t('Order ditandai dikirim', 'Order marked as shipped');
+    toastOk(marked, uploaded > 0 ? t(`${uploaded} lampiran diunggah dan customer sudah diberi tahu.`, `${uploaded} attachment(s) uploaded and the customer notified.`) : undefined);
     if (failed.length > 0) {
-      setActionError(
+      // Daftar berkas yang gagal menetap di halaman (admin perlu tahu berkas mana yang diunggah ulang); toast hanya menandai.
+      setUploadFailures(
         t(
           `${marked}, tetapi ${failed.length} lampiran gagal diunggah: ${failed.join('; ')}. Unggah ulang lewat kartu Lampiran.`,
           `${marked}, but ${failed.length} attachment(s) failed: ${failed.join('; ')}. Re-upload from the Attachments card.`,
         ),
       );
+      toastWarn(
+        t(`${failed.length} lampiran gagal diunggah`, `${failed.length} attachment(s) failed to upload`),
+        t('Daftar berkasnya ada di bagian atas halaman.', 'The file list is at the top of the page.'),
+      );
     }
-    setActionOk(
-      uploaded > 0
-        ? t(`${marked}. ${uploaded} lampiran diunggah dan customer sudah diberi tahu.`, `${marked}. ${uploaded} attachment(s) uploaded and the customer notified.`)
-        : `${marked}.`,
-    );
   }
 
   function submitAttachment(event: FormEvent<HTMLFormElement>) {
@@ -546,7 +558,8 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
         setAttachFile(null);
         setAttachLabel('');
       },
-      t('Lampiran diunggah. Customer sudah diberi tahu.', 'Attachment uploaded. The customer has been notified.'),
+      t('Lampiran diunggah', 'Attachment uploaded'),
+      t('Customer sudah diberi tahu.', 'The customer has been notified.'),
     );
   }
 
@@ -562,13 +575,14 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
         await apiUpload(`${orderPath}/attachments`, fd);
         setSignedFile(null);
       },
-      t('Invoice bertanda tangan diunggah. Customer sudah diberi tahu lewat email dan notifikasi.', 'Signed invoice uploaded. The customer was notified by email and in the portal.'),
+      t('Invoice bertanda tangan diunggah', 'Signed invoice uploaded'),
+      t('Customer sudah diberi tahu lewat email dan notifikasi.', 'The customer was notified by email and in the portal.'),
     );
   }
 
   async function removeAttachment(attachment: OrderAttachment) {
     if (!(await confirmDialog(t(`Hapus lampiran "${attachment.label || attachment.file?.originalName}"?`, `Delete attachment "${attachment.label || attachment.file?.originalName}"?`)))) return;
-    void run(() => api(`${orderPath}/attachments/${attachment.id}`, { method: 'DELETE' }), t('Lampiran dihapus.', 'Attachment deleted.'));
+    void run(() => api(`${orderPath}/attachments/${attachment.id}`, { method: 'DELETE' }), t('Lampiran dihapus', 'Attachment deleted'), attachment.label || attachment.file?.originalName || undefined);
   }
 
   // Catatan perjalanan kiriman (ASUMSI A-70): hanya selama order berstatus dikirim; customer mendapat notifikasi.
@@ -576,18 +590,20 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     event.preventDefault();
     const value = trackNote.trim();
     if (value.length < 3) {
-      setActionError(t('Catatan perjalanan minimal 3 karakter.', 'The shipping note needs at least 3 characters.'));
+      // Formulir ini ada di halaman, bukan di modal: peringatan cukup lewat toast.
+      toastWarn(t('Catatan perjalanan minimal 3 karakter', 'The shipping note needs at least 3 characters'));
       return;
     }
     void run(
       () => api(`${orderPath}/tracking`, { method: 'POST', body: { note: value } }).then(() => setTrackNote('')),
-      t('Catatan perjalanan ditambahkan. Customer sudah diberi tahu.', 'Shipping note added. The customer has been notified.'),
+      t('Catatan perjalanan ditambahkan', 'Shipping note added'),
+      t('Customer sudah diberi tahu.', 'The customer has been notified.'),
     );
   }
 
   async function removeTracking(update: TrackingUpdate) {
     if (!await confirmDialog(t(`Hapus catatan "${update.note}"?`, `Delete the note "${update.note}"?`))) return;
-    void run(() => api(`${orderPath}/tracking/${update.id}`, { method: 'DELETE' }), t('Catatan perjalanan dihapus.', 'Shipping note deleted.'));
+    void run(() => api(`${orderPath}/tracking/${update.id}`, { method: 'DELETE' }), t('Catatan perjalanan dihapus', 'Shipping note deleted'));
   }
 
   function submitNote(event: FormEvent<HTMLFormElement>) {
@@ -602,19 +618,19 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     if (dueMode === 'hours') {
       const hours = Number(extendHours);
       if (!Number.isFinite(hours) || hours <= 0) {
-        setActionError(t('Jumlah jam harus lebih dari 0.', 'Hours must be greater than 0.'));
+        invalid(t('Jumlah jam harus lebih dari 0.', 'Hours must be greater than 0.'));
         return;
       }
       body.extendHours = hours;
     } else {
       const iso = fromDateTimeLocal(dueAt);
       if (!iso) {
-        setActionError(t('Tanggal batas bayar tidak valid.', 'Invalid payment due date.'));
+        invalid(t('Tanggal batas bayar tidak valid.', 'Invalid payment due date.'));
         return;
       }
       body.paymentDueAt = iso;
     }
-    void run(() => api(`${orderPath}/due`, { method: 'PUT', body }), t('Batas waktu pembayaran diperbarui.', 'Payment deadline updated.'));
+    void run(() => api(`${orderPath}/due`, { method: 'PUT', body }), t('Batas waktu pembayaran diperbarui', 'Payment deadline updated'));
   }
 
   function acceptPayment(payment: Payment) {
@@ -622,17 +638,12 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
   }
 
   async function paymentAccepted() {
-    // Termin lanjutan (ASUMSI A-97): status order tidak berubah, hanya terminnya yang lunas.
-    const balance = modal?.type === 'accept' && (modal.payment.installment?.seq ?? 1) > 1;
+    // Toast "Pembayaran diterima" datang dari AcceptPaymentModal; di sini cukup menutup modal dan memuat ulang order.
     setModal(null);
     setActionError('');
+    setUploadFailures('');
     refreshAdminBadges();
     await refresh();
-    setActionOk(
-      balance
-        ? t('Pembayaran termin diterima. Customer sudah diberi tahu.', 'Installment payment accepted. The customer has been notified.')
-        : t('Pembayaran diterima. Order kini berstatus Dibayar.', 'Payment accepted. The order is now paid.'),
-    );
   }
 
   // ---- Termin pembayaran (ASUMSI A-97) ----
@@ -646,37 +657,39 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
     if (modal?.type !== 'bill') return;
     const iso = fromDateTimeLocal(billDueAt);
     if (billDueAt && !iso) {
-      setActionError(t('Tanggal jatuh tempo tidak valid.', 'Invalid due date.'));
+      invalid(t('Tanggal jatuh tempo tidak valid.', 'Invalid due date.'));
       return;
     }
     if (modal.change && !iso) {
-      setActionError(t('Isi tanggal jatuh tempo yang baru.', 'Enter the new due date.'));
+      invalid(t('Isi tanggal jatuh tempo yang baru.', 'Enter the new due date.'));
       return;
     }
     void run(
       () => api(`${orderPath}/installments/${modal.installment.id}/bill`, { method: 'POST', body: iso ? { dueAt: iso } : {} }),
+      modal.change ? t('Jatuh tempo termin diubah', 'Installment due date changed') : t('Termin ditagih', 'Installment billed'),
       modal.change
-        ? t('Jatuh tempo termin diubah. Customer sudah diberi tahu.', 'Installment due date changed. The customer has been notified.')
-        : t('Termin ditagih. Customer dikirimi email dan notifikasi berisi instruksi bayar.', 'Installment billed. The customer has been emailed and notified with payment instructions.'),
+        ? t('Customer sudah diberi tahu.', 'The customer has been notified.')
+        : t('Customer dikirimi email dan notifikasi berisi instruksi bayar.', 'The customer has been emailed and notified with payment instructions.'),
     );
   }
 
   async function remindInstallment(installment: OrderInstallment) {
     const name = tr(installment.label, lang);
     if (!(await confirmDialog(t(`Kirim pengingat pembayaran "${name}" ke customer lewat email dan notifikasi?`, `Send a payment reminder for "${name}" to the customer by email and notification?`)))) return;
-    void run(() => api(`${orderPath}/installments/${installment.id}/remind`, { method: 'POST' }), t('Pengingat dikirim ke customer.', 'Reminder sent to the customer.'));
+    void run(() => api(`${orderPath}/installments/${installment.id}/remind`, { method: 'POST' }), t('Pengingat dikirim ke customer', 'Reminder sent to the customer'), name);
   }
 
   function submitReject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (modal?.type !== 'reject') return;
     if (!reason.trim()) {
-      setActionError(t('Alasan penolakan wajib diisi.', 'Rejection reason is required.'));
+      invalid(t('Alasan penolakan wajib diisi.', 'Rejection reason is required.'));
       return;
     }
     void run(
       () => api(`/admin/payments/${modal.payment.id}/reject`, { method: 'POST', body: { reason: reason.trim() } }),
-      t('Bukti pembayaran ditolak. Customer bisa mengunggah ulang.', 'Payment proof rejected. The customer can upload again.'),
+      t('Bukti pembayaran ditolak', 'Payment proof rejected'),
+      t('Customer bisa mengunggah ulang.', 'The customer can upload again.'),
     );
   }
 
@@ -794,14 +807,9 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
         </div>
       </div>
 
-      {actionError && (
+      {uploadFailures && (
         <p className="form-error" role="alert">
-          {actionError}
-        </p>
-      )}
-      {actionOk && (
-        <p className="admin-toast" role="status">
-          {actionOk}
+          {uploadFailures}
         </p>
       )}
       {error && <p className="form-error">{error}</p>}
@@ -1508,8 +1516,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
           title={t('Dokumen invoice', 'Invoice documents')}
           desc={t('Data tambahan yang dicetak di invoice dan proforma. Perubahan tercatat di audit log.', 'Extra data printed on the invoice and proforma. Changes are recorded in the audit log.')}
         >
-          {docNotice && <p className="admin-toast" role="status">{docNotice}</p>}
-          {docError && <p className="admin-form-error" role="alert">{docError}</p>}
           <form className="admin-form inv-doc-po" onSubmit={(e) => void savePurchaseOrder(e)}>
             <div className="admin-form-row">
               <label>
@@ -1678,7 +1684,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
               <span className="field-label">{t('Berkas invoice bertanda tangan', 'Signed invoice file')} *</span>
               <input type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setSignedFile(e.target.files?.[0] || null)} />
             </label>
-            {actionError && <p className="admin-form-error">{actionError}</p>}
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setModal(null)}>
                 {t('Batal', 'Cancel')}
@@ -1799,7 +1804,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
                 </small>
               )}
             </label>
-            {actionError && <p className="admin-form-error">{actionError}</p>}
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setModal(null)}>
                 {t('Batal', 'Cancel')}
@@ -1883,7 +1887,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
               <input type="date" value={pf.validUntil} onChange={setPfField('validUntil')} />
               {pfErrors.validUntil && <small className="admin-form-error">{pfErrors.validUntil}</small>}
             </label>
-            {actionError && <p className="admin-form-error">{actionError}</p>}
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setModal(null)}>
                 {t('Batal', 'Cancel')}
@@ -1908,7 +1911,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
               <span className="field-label">{t('Catatan (opsional)', 'Note (optional)')}</span>
               <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
-            {actionError && <p className="admin-form-error">{actionError}</p>}
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setModal(null)}>
                 {t('Batal', 'Cancel')}
@@ -2132,7 +2134,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
               <textarea rows={3} maxLength={1000} value={fqNote} onChange={(e) => setFqNote(e.target.value)} placeholder={t('Tampil di kartu penawaran customer, mis. pelayaran, jenis kontainer, perkiraan transit (opsional).', 'Shown on the customer quote card, e.g. carrier, container type, transit estimate (optional).')} />
               {fqErrors.note && <small className="admin-form-error">{fqErrors.note}</small>}
             </label>
-            {actionError && <p className="admin-form-error">{actionError}</p>}
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setModal(null)}>
                 {t('Batal', 'Cancel')}
@@ -2158,7 +2159,6 @@ export default function AdminOrderDetail({ params }: { params: { number: string 
               <input type="date" min={todayIso()} value={fqValidUntil} onChange={(e) => setFqValidUntil(e.target.value)} required />
               {fqErrors.validUntil && <small className="admin-form-error">{fqErrors.validUntil}</small>}
             </label>
-            {actionError && <p className="admin-form-error">{actionError}</p>}
             <div className="admin-modal-actions">
               <button type="button" className="btn btn-line btn-sm" onClick={() => setModal(null)}>
                 {t('Batal', 'Cancel')}
