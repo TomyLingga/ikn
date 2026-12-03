@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Services\Mail\MailConfigurator;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
 
@@ -50,6 +52,11 @@ class AppServiceProvider extends ServiceProvider
         // berlaku tanpa restart worker (mailer yang sudah dibangun dibuang).
         Queue::before(function (JobProcessing $event) {
             $this->app->make(MailConfigurator::class)->refresh();
+        });
+
+        // Pengalihan uji (mail.redirect_to, ASUMSI A-116): tiap email yang akan dikirim dibelokkan ke satu alamat.
+        Event::listen(MessageSending::class, function (MessageSending $event) {
+            $this->app->make(MailConfigurator::class)->redirectMessage($event->message);
         });
     }
 }

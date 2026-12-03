@@ -2,7 +2,7 @@
 
 @section('content')
     @php use App\Mail\Commerce\OrderMailable as F; @endphp
-    <p style="margin:0 0 16px;">{{ __('account.mail.greeting', ['name' => $admin->name]) }}</p>
+    <p style="margin:0 0 16px;">{{ $admin ? __('account.mail.greeting', ['name' => $admin->name]) : __('account.mail.greeting_plain') }}</p>
     <p style="margin:0 0 16px;">{{ __('commerce.mail.freight.accepted_admin.intro', [
         'total' => F::money($order->shippingTotalInt(), $order->currencyCode()),
         'number' => $order->number,

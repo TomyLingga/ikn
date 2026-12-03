@@ -87,6 +87,8 @@ return [
         'contact' => [
             'subject' => 'New contact message from :name',
             'intro' => ':name sent a message through the site contact form.',
+            'subject_moved' => 'Contact message from :name moved to :category',
+            'intro_moved' => 'The message from :name was moved to the :category category and is now yours to handle.',
         ],
         'label' => [
             'company' => 'Company',
@@ -106,6 +108,7 @@ return [
             'attachments_hint' => 'Open the attachments on the request page with the button below.',
             'phone' => 'Phone',
             'subject' => 'Subject',
+            'category' => 'Category',
         ],
     ],
 

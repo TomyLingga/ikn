@@ -8,9 +8,10 @@ use App\Models\User;
 // Ke admin bermodul orders saat order CIF dibuat (ASUMSI A-89): permintaan penawaran ongkir ke pelabuhan tujuan. Bahasa admin: id.
 class FreightRequestedAdmin extends OrderMailable
 {
-    public User $admin;
+    /** Akun admin penerima; null = alamat polos dari pengaturan penerima (sapaan netral, bahasa id). */
+    public ?User $admin;
 
-    public function __construct(Order $order, User $admin)
+    public function __construct(Order $order, ?User $admin = null)
     {
         parent::__construct($order, 'id');
         $this->admin = $admin;

@@ -167,7 +167,20 @@ export interface MailSettings {
   password: string;
   from_address: string;
   from_name: string;
+  /**
+   * Pengalihan uji (ASUMSI A-116): bila terisi, semua email keluar (customer dan admin) hanya dikirim ke alamat ini.
+   * Kosong = email dikirim ke penerima aslinya.
+   */
+  redirect_to: string;
 }
+
+/** Jenis notifikasi email admin yang penerimanya bisa diatur (ASUMSI A-115); urutan = urutan baris di Pengaturan Situs. */
+export const NOTIFY_TYPES = ['quote_requests', 'sample_requests', 'orders', 'payments', 'customers', 'wbs'] as const;
+export type NotifyType = (typeof NOTIFY_TYPES)[number];
+/** Daftar alamat per jenis; kosong = email ke akun admin aktif yang punya modul terkait. Maks. 10 alamat per jenis. */
+export type NotifySettings = Record<NotifyType, string[]>;
+export const NOTIFY_MAX_EMAILS = 10;
+export const EMPTY_NOTIFY_SETTINGS: NotifySettings = { quote_requests: [], sample_requests: [], orders: [], payments: [], customers: [], wbs: [] };
 
 /** Nilai password yang dikembalikan API bila tersimpan; kirim balik apa adanya = tidak mengubah password. */
 export const MAIL_PASSWORD_MASK = '********';
@@ -181,6 +194,7 @@ export const EMPTY_MAIL_SETTINGS: MailSettings = {
   password: '',
   from_address: '',
   from_name: '',
+  redirect_to: '',
 };
 
 export interface SiteSettings {
@@ -229,6 +243,8 @@ export interface SiteSettings {
   };
   /** Email notifikasi (ASUMSI A-82); hanya ada pada respons admin. */
   mail?: MailSettings;
+  /** Penerima email notifikasi admin per jenis (ASUMSI A-115); hanya ada pada respons admin. */
+  notify?: NotifySettings;
   /** Penyedia tile peta (ASUMSI A-98); hanya ada pada respons admin. Publik membaca GET /geo/map-config. */
   maps?: import('@/lib/map-tiles').MapSettings;
   /** Live chat (ASUMSI A-104); hanya ada pada respons admin. Publik membaca batasnya lewat GET /upload-limits (chatKb). */
@@ -341,9 +357,30 @@ export interface WbsReportData {
   updatedAt: string | null;
 }
 
+/** Kategori pesan kontak pada sebuah pesan (ASUMSI A-114). */
+export interface ContactCategoryRef {
+  id: number;
+  slug: string;
+  name: I18n;
+}
+
+/** Kategori untuk dropdown formulir Kontak publik: GET /content/contact-categories (hanya yang aktif, sudah urut). */
+export interface PublicContactCategory extends ContactCategoryRef {
+  /** Teks bantuan di bawah dropdown saat kategori ini dipilih. */
+  helpText: I18n | null;
+  /** Tautan di bawah teks bantuan: path situs (diawali /) atau alamat http(s). */
+  helpUrl: string | null;
+  helpLinkLabel: I18n | null;
+  isDefault: boolean;
+}
+
+/** Slug kategori tujuan `/kontak?type=quote` (ContactCategory::SLUG_QUOTE di API). */
+export const CONTACT_QUOTE_CATEGORY_SLUG = 'penawaran-harga';
+
 export interface ContactMessageData {
   id: number;
   type: 'contact' | 'quote';
+  category: ContactCategoryRef | null;
   name: string;
   email: string;
   phone: string | null;

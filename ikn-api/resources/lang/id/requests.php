@@ -88,6 +88,8 @@ return [
         'contact' => [
             'subject' => 'Pesan kontak baru dari :name',
             'intro' => ':name mengirim pesan lewat formulir kontak situs.',
+            'subject_moved' => 'Pesan kontak dari :name dipindahkan ke :category',
+            'intro_moved' => 'Pesan dari :name dipindahkan ke kategori :category dan sekarang menjadi bagian Anda.',
         ],
         'label' => [
             'company' => 'Perusahaan',
@@ -107,6 +109,7 @@ return [
             'attachments_hint' => 'Lampiran bisa dibuka di halaman permintaan lewat tombol di bawah.',
             'phone' => 'Telepon',
             'subject' => 'Subjek',
+            'category' => 'Kategori',
         ],
     ],
 

@@ -20,6 +20,7 @@ import type { IconName } from '@/lib/types';
 import styles from './AdminShell.module.css';
 import { openFile } from '@/components/FileViewer';
 import { confirmDialog } from '@/components/ConfirmDialog';
+import { toastInfo } from '@/components/Toast';
 
 const roleLabels: Record<'super_admin' | 'admin', Record<'id' | 'en', string>> = {
   super_admin: { id: 'Super Admin', en: 'Super Admin' },
@@ -58,6 +59,7 @@ const moduleByHref: Record<string, string> = {
   '/admin/brochures': 'brochures',
   '/admin/whistleblowing': 'wbs',
   '/admin/contact-messages': 'messages',
+  '/admin/contact-categories': 'settings',
   '/admin/site-settings': 'settings',
   '/admin/users': 'users',
 };
@@ -181,6 +183,7 @@ const navSections: NavSection[] = [
         icon: 'mail',
         items: [
           { href: '/admin/contact-messages', label: { id: 'Pesan Kontak', en: 'Contact Messages' } },
+          { href: '/admin/contact-categories', label: { id: 'Kategori Pesan Kontak', en: 'Contact Categories' } },
           { href: '/admin/whistleblowing', label: { id: 'Pelaporan WBS', en: 'WBS Reports' } },
         ],
       },
@@ -387,6 +390,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     });
     if (!ok) return;
     await logoutAdmin();
+    toastInfo(en ? 'You have signed out' : 'Anda sudah keluar');
     router.replace('/admin/login');
   };
 

@@ -12,6 +12,7 @@ import type {
   PageSection,
   PostCategory,
   PostSummary,
+  PublicContactCategory,
 } from '@/lib/cms';
 import PageHeaderSection from './sections/PageHeaderSection';
 import HeroSection from './sections/HeroSection';
@@ -66,6 +67,7 @@ export interface SectionExtra {
   certificates?: CertificateData[];
   brochures?: BrochureData[];
   customerLogos?: CustomerLogoData[];
+  contactCategories?: PublicContactCategory[]; // dropdown Kategori di formulir Kontak (ASUMSI A-114)
 }
 
 export interface PageMeta {
@@ -86,14 +88,14 @@ interface SectionRendererProps {
 const LEFT_COLUMN = new Set(['info_blocks']);
 const RIGHT_COLUMN = new Set(['contact_form', 'wbs_form']);
 
-function columnContent(section: PageSection): ReactNode {
+function columnContent(section: PageSection, extra: SectionExtra = {}): ReactNode {
   switch (section.type) {
     case 'contact_info':
       return <ContactInfoSection section={section} />;
     case 'info_blocks':
       return <InfoBlocksSection section={section} />;
     case 'contact_form':
-      return <ContactFormSection section={section} />;
+      return <ContactFormSection section={section} categories={extra.contactCategories} />;
     case 'wbs_form':
       return <WbsFormSection section={section} />;
     default:
@@ -173,7 +175,7 @@ function renderSection(section: PageSection, extra: SectionExtra, page: PageMeta
       return <ContactGrid id={section.key || undefined} left={columnContent(section)} />;
     case 'contact_form':
     case 'wbs_form':
-      return <ContactGrid id={section.key || undefined} right={columnContent(section)} />;
+      return <ContactGrid id={section.key || undefined} right={columnContent(section, extra)} />;
     default:
       // Unknown type (e.g. added in the API before the renderer): skip silently.
       return null;
@@ -258,7 +260,7 @@ export default function SectionRenderer({ sections, extra = {}, page = null, blo
           <ContactGrid
             id={next.key || undefined}
             left={points.length > 0 ? <ContactMap points={points} /> : <ContactInfoSection section={section} />}
-            right={columnContent(next)}
+            right={columnContent(next, extra)}
           />
         </Fragment>,
       );
@@ -267,7 +269,7 @@ export default function SectionRenderer({ sections, extra = {}, page = null, blo
     }
 
     if (LEFT_COLUMN.has(section.type) && next && RIGHT_COLUMN.has(next.type)) {
-      nodes.push(<ContactGrid key={section.id} id={section.key || undefined} left={columnContent(section)} right={columnContent(next)} />);
+      nodes.push(<ContactGrid key={section.id} id={section.key || undefined} left={columnContent(section)} right={columnContent(next, extra)} />);
       i += 1;
       continue;
     }

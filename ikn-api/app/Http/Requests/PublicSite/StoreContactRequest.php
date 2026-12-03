@@ -13,9 +13,24 @@ class StoreContactRequest extends FormRequest
         return true;
     }
 
+    public function attributes(): array
+    {
+        return ['categoryId' => __('contact.attributes.categoryId')];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'categoryId.required' => __('contact.category_required'),
+            'categoryId.exists' => __('contact.category_inactive'),
+        ];
+    }
+
     public function rules(): array
     {
         return [
+            // Kategori wajib dan harus aktif (ASUMSI A-114).
+            'categoryId' => ['bail', 'required', 'integer', Rule::exists('contact_categories', 'id')->where('is_active', true)],
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'string', 'email', 'max:190'],
             'phone' => ['nullable', 'string', 'max:40', new \App\Rules\PhoneNumber()],

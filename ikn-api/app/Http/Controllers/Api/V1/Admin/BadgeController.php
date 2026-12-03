@@ -11,6 +11,7 @@ use App\Models\SampleRequest;
 use App\Models\User;
 use App\Services\Auth\ModuleAccess;
 use App\Services\Chat\ChatService;
+use App\Services\Contact\ContactAccess;
 use App\Services\Notification\InAppNotifier;
 use Illuminate\Http\Request;
 
@@ -24,7 +25,7 @@ class BadgeController extends ApiController
 {
     public const ORDER_WORK_STATUSES = [Order::STATUS_AWAITING_FREIGHT, Order::STATUS_PAID, Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_DELIVERED];
 
-    public function show(Request $request, ModuleAccess $access, ChatService $chat, InAppNotifier $notifier)
+    public function show(Request $request, ModuleAccess $access, ChatService $chat, InAppNotifier $notifier, ContactAccess $contacts)
     {
         $user = $request->user();
 
@@ -42,7 +43,7 @@ class BadgeController extends ApiController
                 : null,
             'chat' => $access->allows($user, 'chat') ? $chat->adminUnreadConversations() : null,
             // RFQ yang menunggu tindakan admin (baru, atau diproses tanpa penawaran / setelah dibalas, ditolak,
-            // kedaluwarsa), sampel baru (ASUMSI A-100), dan pesan kontak baru.
+            // kedaluwarsa), sampel baru (ASUMSI A-100), dan pesan kontak baru di kategori yang boleh dibuka admin ini (A-114).
             'quoteRequests' => $access->allows($user, 'orders')
                 ? QuoteRequest::query()->needsAdminAction()->count()
                 : null,
@@ -50,7 +51,7 @@ class BadgeController extends ApiController
                 ? SampleRequest::whereIn('status', SampleRequest::BADGE_STATUSES)->count()
                 : null,
             'contactMessages' => $access->allows($user, 'messages')
-                ? ContactMessage::where('status', ContactMessage::STATUS_NEW)->count()
+                ? $contacts->visibleMessages($user)->where('status', ContactMessage::STATUS_NEW)->count()
                 : null,
         ]);
     }

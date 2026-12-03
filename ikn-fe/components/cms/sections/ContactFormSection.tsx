@@ -3,24 +3,36 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import Icon from '@/components/Icon';
+import SmartLink from '../SmartLink';
+import Select from '@/components/Select';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
 import { useLang } from '@/components/LanguageProvider';
-import { api, errorMessage } from '@/lib/api';
-import { tr } from '@/lib/cms';
-import type { PageSection } from '@/lib/cms';
+import { api, ApiError } from '@/lib/api';
+import { CONTACT_QUOTE_CATEGORY_SLUG, tr } from '@/lib/cms';
+import type { PageSection, PublicContactCategory } from '@/lib/cms';
 import type { FormContent } from '../utils';
 import { emailError, isEmail } from '@/lib/validation';
+import styles from './ContactFormSection.module.css';
 
 const ui = {
   id: {
     name: 'Nama',
     namePh: 'Nama lengkap',
     email: 'Email',
+    category: 'Kategori',
+    categoryPh: 'Pilih kategori pesan',
+    categoryRequired: 'Pilih kategori pesan dulu.',
+    categoriesFailed: 'Daftar kategori tidak dapat dimuat. Muat ulang halaman ini.',
+    learnMore: 'Selengkapnya',
     subject: 'Subjek',
     subjectPh: 'Perihal pesan',
     message: 'Pesan',
     messagePh: 'Tulis pesan Anda di sini',
     send: 'Kirim pesan',
     sending: 'Mengirim…',
+    sentToast: 'Pesan terkirim',
+    failedToast: 'Pesan gagal dikirim',
+    checkForm: 'Periksa lagi isian formulir',
     successTitle: 'Terima kasih.',
     successBody: 'Pesan Anda sudah kami terima dan akan ditindaklanjuti tim kami.',
   },
@@ -28,30 +40,70 @@ const ui = {
     name: 'Name',
     namePh: 'Full name',
     email: 'Email',
+    category: 'Category',
+    categoryPh: 'Choose a message category',
+    categoryRequired: 'Choose a message category first.',
+    categoriesFailed: 'The category list could not be loaded. Reload this page.',
+    learnMore: 'Learn more',
     subject: 'Subject',
     subjectPh: 'What is this about?',
     message: 'Message',
     messagePh: 'Write your message here',
     send: 'Send message',
     sending: 'Sending…',
+    sentToast: 'Message sent',
+    failedToast: 'Could not send the message',
+    checkForm: 'Check the form again',
     successTitle: 'Thank you.',
     successBody: 'We have received your message and our team will follow up.',
   },
 };
 
+interface ContactFormSectionProps {
+  section: PageSection;
+  /** Kategori aktif dari RSC (fetchSectionExtra). Tidak diisi (halaman tanpa data section) = diambil di klien. */
+  categories?: PublicContactCategory[];
+}
+
 // Contact form (right column of /kontak): POST /contact. Rendered inside ContactGrid.
-export default function ContactFormSection({ section }: { section: PageSection }) {
+// Kategori wajib (ASUMSI A-114): dropdown dari GET /content/contact-categories, teks bantuan + tautan di bawahnya.
+export default function ContactFormSection({ section, categories: initialCategories }: ContactFormSectionProps) {
   const { lang } = useLang();
   const c = section.content as FormContent;
   const s = ui[lang] || ui.id;
+  const langKey = lang === 'en' ? 'en' : 'id';
 
+  const [categories, setCategories] = useState<PublicContactCategory[]>(initialCategories ?? []);
+  const [categoriesError, setCategoriesError] = useState(false);
+  const [categoryId, setCategoryId] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
+  const [productSlug, setProductSlug] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+
+  // Halaman yang tidak membawa kategori dari server (data section tidak diambil): ambil sekali di klien.
+  useEffect(() => {
+    // Daftar kosong dari server = API gagal saat render server (safe() memberi []): ambil ulang di klien.
+    if (initialCategories !== undefined && initialCategories.length > 0) {
+      setCategories(initialCategories);
+      return;
+    }
+    let cancelled = false;
+    api<PublicContactCategory[]>('/content/contact-categories')
+      .then((rows) => {
+        if (!cancelled) setCategories(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setCategoriesError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCategories]);
 
   // Prefill dari katalog: /kontak?type=quote|stock&product=<slug> (tombol "Minta penawaran").
   useEffect(() => {
@@ -60,6 +112,7 @@ export default function ContactFormSection({ section }: { section: PageSection }
     const product = params.get('product');
     if (!type || !product) return;
     const isQuote = type === 'quote';
+    setProductSlug(product);
     setSubject((current) => current || (isQuote
       ? (lang === 'en' ? `Quotation request: ${product}` : `Permintaan penawaran: ${product}`)
       : (lang === 'en' ? `Availability inquiry: ${product}` : `Pertanyaan ketersediaan: ${product}`)));
@@ -73,22 +126,42 @@ export default function ContactFormSection({ section }: { section: PageSection }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Kategori awal dari alamat: ?category=<slug>, atau ?type=quote = kategori penawaran harga. Pilihan pengunjung tidak ditimpa.
+  useEffect(() => {
+    if (!categories.length) return;
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get('category') || (params.get('type') === 'quote' ? CONTACT_QUOTE_CATEGORY_SLUG : '');
+    if (!wanted) return;
+    const hit = categories.find((category) => category.slug === wanted);
+    if (hit) setCategoryId((current) => current || String(hit.id));
+  }, [categories]);
+
+  const selected = categories.find((category) => String(category.id) === categoryId);
+  const helpText = selected ? tr(selected.helpText, lang) : '';
+  const fieldError = (key: string) => fieldErrors[key]?.[0];
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!isEmail(email)) {
-      setError(emailError(email, lang === 'en' ? 'en' : 'id'));
+    const errors: Record<string, string[]> = {};
+    if (!categoryId) errors.categoryId = [s.categoryRequired];
+    if (!isEmail(email)) errors.email = [emailError(email, langKey)];
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      toastWarn(s.checkForm, errors.categoryId?.[0] ?? errors.email?.[0]);
       return;
     }
     setSending(true);
-    setError(null);
+    setFieldErrors({});
     try {
       await api('/contact', {
         method: 'POST',
-        body: { name, email, subject: subject || undefined, message },
+        body: { categoryId: Number(categoryId), name, email, subject: subject || undefined, message, productSlug: productSlug || undefined },
       });
       setSent(true);
+      toastOk(s.sentToast, tr(c.success_body, lang) || s.successBody);
     } catch (err) {
-      setError(errorMessage(err));
+      if (err instanceof ApiError && err.status === 422) setFieldErrors(err.errors);
+      toastError(err, s.failedToast);
     } finally {
       setSending(false);
     }
@@ -118,6 +191,7 @@ export default function ContactFormSection({ section }: { section: PageSection }
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+            {fieldError('name') && <small className="form-error" role="alert">{fieldError('name')}</small>}
           </label>
           <label>
             <span className="label">{s.email}</span>
@@ -129,10 +203,49 @@ export default function ContactFormSection({ section }: { section: PageSection }
               placeholder="nama@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={!!emailError(email, lang === 'en' ? 'en' : 'id')}
+              aria-invalid={!!emailError(email, langKey)}
             />
-            {emailError(email, lang === 'en' ? 'en' : 'id') && <small className="form-error" role="alert">{emailError(email, lang === 'en' ? 'en' : 'id')}</small>}
+            {(emailError(email, langKey) || fieldError('email')) && <small className="form-error" role="alert">{emailError(email, langKey) || fieldError('email')}</small>}
           </label>
+          <div className={styles.field}>
+            <label>
+              <span className="label">{s.category}</span>
+              <Select
+                name="categoryId"
+                required
+                className={styles.select}
+                value={categoryId}
+                onChange={(e) => {
+                  setCategoryId(e.target.value);
+                  setFieldErrors((current) => ({ ...current, categoryId: [] }));
+                }}
+                aria-invalid={fieldError('categoryId') ? true : undefined}
+                aria-describedby={helpText ? `${section.id}-category-help` : undefined}
+              >
+                <option value="">{s.categoryPh}</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {tr(category.name, lang)}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            {fieldError('categoryId') && <small className="form-error" role="alert">{fieldError('categoryId')}</small>}
+            {categoriesError && <small className="form-error" role="alert">{s.categoriesFailed}</small>}
+            {selected && (helpText || selected.helpUrl) && (
+              <p className={styles.help} id={`${section.id}-category-help`}>
+                {helpText}
+                {selected.helpUrl && (
+                  <>
+                    {helpText ? ' ' : ''}
+                    <SmartLink href={selected.helpUrl} className={styles.helpLink}>
+                      {tr(selected.helpLinkLabel, lang) || s.learnMore} <Icon name="arrow" size={14} />
+                    </SmartLink>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
           <label>
             <span className="label">{s.subject}</span>
             <input
@@ -143,6 +256,7 @@ export default function ContactFormSection({ section }: { section: PageSection }
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
             />
+            {fieldError('subject') && <small className="form-error" role="alert">{fieldError('subject')}</small>}
           </label>
           <label>
             <span className="label">{s.message}</span>
@@ -155,12 +269,8 @@ export default function ContactFormSection({ section }: { section: PageSection }
               value={message}
               onChange={(e) => setMessage(e.target.value)}
             />
+            {fieldError('message') && <small className="form-error" role="alert">{fieldError('message')}</small>}
           </label>
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
           <button type="submit" className="btn btn-solid" disabled={sending}>
             {sending ? (
               s.sending

@@ -6,7 +6,8 @@ use App\Mail\Requests\OfferResponseAdmin;
 use App\Mail\Requests\OfferUpdate;
 use App\Models\QuoteRequest;
 use App\Models\RfqOffer;
-use App\Services\Auth\ModuleAccess;
+use App\Models\User;
+use App\Services\Notification\AdminMailRecipients;
 use App\Services\Notification\InAppNotifier;
 use App\Services\Requests\RequestNotifier;
 use App\Support\Money;
@@ -19,7 +20,8 @@ use Throwable;
 /**
  * Notifikasi penawaran harga RFQ (ASUMSI A-106). Pemohon: email (selalu, dengan tautan pelacakan bertoken) + lonceng
  * portal bila RFQ sudah tertaut ke akun, saat penawaran dikirim/direvisi/diperpanjang/harga balasan disetujui/kedaluwarsa.
- * Admin bermodul orders: lonceng + email saat customer menyetujui, menolak, atau membalas; lonceng saat kedaluwarsa.
+ * Admin bermodul orders: lonceng saat customer menyetujui, menolak, membalas, atau penawaran kedaluwarsa. Email tanggapan
+ * customer ke penerima jenis quote_requests (AdminMailRecipients, ASUMSI A-115).
  * Kegagalan kirim tidak menggagalkan aksi.
  */
 class RfqOfferNotifier
@@ -34,7 +36,7 @@ class RfqOfferNotifier
     public const EVENT_REJECTED = 'rejected';
     public const EVENT_COUNTERED = 'countered';
 
-    public function __construct(private ModuleAccess $access, private InAppNotifier $inApp)
+    public function __construct(private InAppNotifier $inApp, private AdminMailRecipients $adminMail)
     {
     }
 
@@ -58,7 +60,7 @@ class RfqOfferNotifier
         );
     }
 
-    /** Customer menyetujui, menolak, atau membalas: lonceng + email admin bermodul orders. */
+    /** Customer menyetujui, menolak, atau membalas: lonceng admin bermodul orders + email penerima jenis quote_requests. */
     public function customerResponded(QuoteRequest $rfq, RfqOffer $offer, string $event): void
     {
         $this->inApp->admins(
@@ -74,9 +76,11 @@ class RfqOfferNotifier
             ['requestNumber' => $rfq->number, 'offerId' => $offer->id]
         );
 
-        foreach ($this->access->adminsWith(RequestNotifier::MODULE) as $admin) {
-            $this->send($admin, new OfferResponseAdmin($rfq, $offer, $event, $admin));
-        }
+        $this->adminMail->deliver(
+            $this->adminMail->forType(AdminMailRecipients::TYPE_QUOTE_REQUESTS),
+            fn (?User $admin) => new OfferResponseAdmin($rfq, $offer, $event, $admin),
+            'rfq offer'
+        );
     }
 
     /** "28 Sep 2026 09:24 WIB" (zona aplikasi). */

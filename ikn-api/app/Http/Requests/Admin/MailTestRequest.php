@@ -28,6 +28,7 @@ class MailTestRequest extends FormRequest
             'mail.password' => ['nullable', 'string', 'max:255'],
             'mail.from_address' => ['required_if:mail.mode,smtp', 'nullable', 'email', 'max:190'],
             'mail.from_name' => ['nullable', 'string', 'max:120'],
+            'mail.redirect_to' => ['nullable', 'email', 'max:190'],
         ];
     }
 }

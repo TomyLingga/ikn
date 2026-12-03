@@ -2,14 +2,17 @@
 
 namespace App\Services\Account;
 
+use App\Mail\Account\CustomerRegisteredAdmin;
 use App\Mail\Account\VerifyEmail;
 use App\Models\CustomerProfile;
 use App\Models\User;
+use App\Services\Notification\AdminMailRecipients;
 use App\Services\Notification\InAppNotifier;
 use App\Services\Requests\RequestTracker;
 use App\Support\Countries;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 
@@ -19,7 +22,7 @@ class RegistrationService
 {
     public const VERIFY_TTL_MINUTES = 60;
 
-    public function __construct(private InAppNotifier $inApp)
+    public function __construct(private InAppNotifier $inApp, private AdminMailRecipients $adminMail)
     {
     }
 
@@ -60,8 +63,13 @@ class RegistrationService
             '/admin/customers',
             ['customerId' => $user->id]
         );
-
-        $this->sendVerification($user);
+        // Email verifikasi gagal terkirim (SMTP mati) tidak boleh menggagalkan pendaftaran: akun sudah dibuat dan
+        // halaman login menyediakan "kirim ulang email verifikasi".
+        try {
+            $this->sendVerification($user);
+        } catch (\Throwable $e) {
+            Log::warning('verification email failed: '.$e->getMessage(), ['user' => $user->id]);
+        }
 
         return $user;
     }
@@ -94,6 +102,13 @@ class RegistrationService
             $user->forceFill(['email_verified_at' => now()])->save();
             // Email kini terbukti milik akun: permintaan RFQ/sampel tamu dengan email ini ditautkan (ASUMSI A-100).
             app(RequestTracker::class)->claimFor($user);
+            // Email ke penerima jenis customers (ASUMSI A-115) dikirim setelah email terbukti milik pendaftar, bukan
+            // saat formulir dikirim: pendaftaran palsu tidak bisa membanjiri kotak masuk tim atau kuota SMTP.
+            $this->adminMail->deliver(
+                $this->adminMail->forType(AdminMailRecipients::TYPE_CUSTOMERS),
+                fn (?User $admin) => new CustomerRegisteredAdmin($user, $admin),
+                'registration'
+            );
         }
 
         return true;

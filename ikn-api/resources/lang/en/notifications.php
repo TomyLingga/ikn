@@ -210,6 +210,15 @@ return [
             'title' => 'New contact message',
             'body' => ':name sent a message: :subject',
         ],
+        // Contact message categories and WBS reports (ASUMSI A-114, A-115). The WBS bell carries no report content.
+        'contact_message_moved' => [
+            'title' => 'Contact message moved',
+            'body' => 'The message from :name was moved to the :category category.',
+        ],
+        'wbs_report_new' => [
+            'title' => 'New WBS report',
+            'body' => 'Report :code came in at :time.',
+        ],
         // RFQ price offers (ASUMSI A-106).
         'rfq_offer_accepted' => [
             'title' => 'Price offer accepted',

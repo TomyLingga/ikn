@@ -11,9 +11,10 @@ class FreightQuoteExpiredAdmin extends OrderMailable
 {
     public OrderFreightQuote $quote;
 
-    public User $admin;
+    /** Akun admin penerima; null = alamat polos dari pengaturan penerima (sapaan netral, bahasa id). */
+    public ?User $admin;
 
-    public function __construct(Order $order, OrderFreightQuote $quote, User $admin)
+    public function __construct(Order $order, OrderFreightQuote $quote, ?User $admin = null)
     {
         parent::__construct($order, 'id');
         $this->quote = $quote;

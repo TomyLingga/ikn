@@ -8,12 +8,14 @@ use App\Models\Media;
 use App\Models\WbsReport;
 use App\Services\Media\MediaService;
 use App\Services\Wbs\WbsCodeGenerator;
+use App\Services\Wbs\WbsNotifier;
 use Illuminate\Support\Facades\DB;
 
-// Laporan WBS publik (kontrak 8, ASUMSI A-21): lampiran ke disk private, identitas opsional.
+// Laporan WBS publik (kontrak 8, ASUMSI A-21): lampiran ke disk private, identitas opsional. Laporan baru memberi
+// tahu admin lewat lonceng + email tanpa isi laporan (WbsNotifier, ASUMSI A-115).
 class WbsController extends ApiController
 {
-    public function store(StoreWbsRequest $request, MediaService $media, WbsCodeGenerator $codes)
+    public function store(StoreWbsRequest $request, MediaService $media, WbsCodeGenerator $codes, WbsNotifier $notifier)
     {
         $data = $request->validated();
         $anonymous = (bool) ($data['isAnonymous'] ?? true);
@@ -39,6 +41,8 @@ class WbsController extends ApiController
             'attachment_media_id' => $attachment?->id,
             'status' => WbsReport::STATUS_NEW,
         ]));
+
+        $notifier->reportReceived($report);
 
         return $this->created(
             ['code' => $report->code, 'status' => $report->status, 'createdAt' => $report->created_at->toApiString()],

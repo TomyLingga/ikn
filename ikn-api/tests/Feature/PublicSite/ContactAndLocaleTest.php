@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\PublicSite;
 
+use App\Models\ContactCategory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,6 +14,7 @@ class ContactAndLocaleTest extends TestCase
     {
         $this->postJson('/api/v1/contact', [
             'name' => 'Budi', 'email' => 'Budi@Example.com', 'subject' => 'Tanya', 'message' => 'Halo',
+            'categoryId' => ContactCategory::fallback()->id,
         ])->assertStatus(201)->assertJsonStructure(['data' => ['id'], 'message']);
 
         $admin = $this->adminWith(['messages']);

@@ -240,4 +240,14 @@ class RegistrationTest extends TestCase
             ->assertJsonPath('data.user.permissions', ['customers', 'orders']);
         $this->assertArrayNotHasKey('profile', $me->json('data.user'));
     }
+
+    /** SMTP mati saat mendaftar: akun tetap dibuat (201), bukan 500; email verifikasi bisa dikirim ulang dari login. */
+    public function test_registration_succeeds_when_the_verification_email_cannot_be_sent(): void
+    {
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('Connection could not be established with host smtp.mati.test'));
+
+        $this->fromFrontend()->postJson('/api/v1/auth/register', $this->payload(['email' => 'smtp.mati@example.com']))
+            ->assertCreated()->assertJsonPath('data.email', 'smtp.mati@example.com');
+        $this->assertDatabaseHas('users', ['email' => 'smtp.mati@example.com', 'status' => User::STATUS_PENDING]);
+    }
 }

@@ -30,7 +30,7 @@ class MailSettingsTest extends TestCase
 
     public function test_mail_settings_are_private_masked_and_encrypted(): void
     {
-        $admin = $this->adminWith(['settings']);
+        $admin = $this->superAdmin();
 
         $this->actingAs($admin)->putJson('/api/v1/admin/site-settings', ['mail' => self::SMTP])
             ->assertOk()
@@ -58,7 +58,7 @@ class MailSettingsTest extends TestCase
 
     public function test_mail_settings_are_validated_atomically(): void
     {
-        $admin = $this->adminWith(['settings']);
+        $admin = $this->superAdmin();
 
         $this->actingAs($admin)->putJson('/api/v1/admin/site-settings', ['mail' => [
             'mode' => 'smtp', 'host' => 'mail.ptikn.com', 'port' => 70000, 'encryption' => 'starttls', 'from_address' => 'bukan-email',

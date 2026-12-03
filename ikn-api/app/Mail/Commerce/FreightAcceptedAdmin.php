@@ -11,11 +11,12 @@ class FreightAcceptedAdmin extends OrderMailable
 {
     public ?OrderFreightQuote $quote;
 
-    public User $admin;
+    /** Akun admin penerima; null = alamat polos dari pengaturan penerima (sapaan netral, bahasa id). */
+    public ?User $admin;
 
     public string $acceptedBy;
 
-    public function __construct(Order $order, ?OrderFreightQuote $quote, User $admin, string $acceptedBy)
+    public function __construct(Order $order, ?OrderFreightQuote $quote, ?User $admin, string $acceptedBy)
     {
         parent::__construct($order, 'id');
         $this->quote = $quote;

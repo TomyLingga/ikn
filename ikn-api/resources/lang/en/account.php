@@ -77,6 +77,20 @@ return [
 
     'mail' => [
         'greeting' => 'Hello :name,',
+        // Admin email sent to a team address (not an admin account): greeting without a name.
+        'greeting_plain' => 'Hello,',
+        'registered_admin' => [
+            'subject' => 'New customer registration: :name',
+            'intro' => 'A new customer registered in the online store and is waiting for approval.',
+            'note' => 'The account can place orders after it is approved on the Customers page.',
+            'button' => 'Open the Customers page',
+            'label' => [
+                'name' => 'Name',
+                'company' => 'Company',
+                'phone' => 'Phone',
+                'country' => 'Country',
+            ],
+        ],
         'regards' => 'Best regards,',
         'team' => 'PT Industri Karet Nusantara Team',
         'footer' => 'This email was sent automatically by the PT Industri Karet Nusantara system. Please do not reply to this email.',

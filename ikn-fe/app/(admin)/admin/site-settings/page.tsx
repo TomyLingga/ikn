@@ -4,12 +4,25 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import Spinner from '@/components/Spinner';
 import { AdminCard, AdminPageHead, type AdminCardCollapse } from '@/components/admin/AdminPage';
 import { ColorInput, I18nInput, ListField, MediaPicker, firstError, type FieldErrors } from '@/components/admin/cms';
+import EmailListInput from '@/components/admin/EmailListInput';
 import MailSettingsCard from '@/components/admin/MailSettingsCard';
 import MapSettingsCard from '@/components/admin/MapSettingsCard';
 import NumberInput from '@/components/NumberInput';
 import { useLang } from '@/components/LanguageProvider';
+import { toastError, toastOk } from '@/components/Toast';
 import { api, ApiError, errorMessage } from '@/lib/api';
-import { EMPTY_MAIL_SETTINGS, type MailSettings, type SiteSettings, type WhatsAppContact, type AuthSlide } from '@/lib/cms';
+import {
+  EMPTY_MAIL_SETTINGS,
+  EMPTY_NOTIFY_SETTINGS,
+  NOTIFY_MAX_EMAILS,
+  NOTIFY_TYPES,
+  type AuthSlide,
+  type MailSettings,
+  type NotifySettings,
+  type NotifyType,
+  type SiteSettings,
+  type WhatsAppContact,
+} from '@/lib/cms';
 import { EMPTY_MAP_SETTINGS, resetMapTiles, type MapSettings } from '@/lib/map-tiles';
 import { THEME_DEFAULTS, THEME_KEYS, THEME_VARIABLES, themeColor, type ThemeSettings } from '@/lib/theme';
 
@@ -37,6 +50,7 @@ const CARDS = [
   { id: 'tema', groups: ['theme'] },
   { id: 'invoice', groups: ['invoice'] },
   { id: 'email', groups: ['mail'] },
+  { id: 'penerima', groups: ['notify'] },
   { id: 'peta', groups: ['maps'] },
 ] as const;
 type CardId = (typeof CARDS)[number]['id'];
@@ -82,7 +96,6 @@ export default function AdminSiteSettings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   // Naik tiap simpan berhasil: kartu Peta memuat ulang lapisan yang berlaku di situs.
   const [mapsVersion, setMapsVersion] = useState(0);
@@ -152,12 +165,6 @@ export default function AdminSiteSettings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errors, setOpen]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   // Pratinjau langsung: warna tema di form dipasang ke --tl-*/--td-* pada <html> (mengalahkan style dari server);
   // nilai kosong/tidak valid dipratinjau sebagai bawaan. Saat halaman ditinggalkan, kembali ke nilai tersimpan.
   const previewTheme = settings?.theme;
@@ -186,6 +193,8 @@ export default function AdminSiteSettings() {
     setSettings((current) => (current ? { ...current, invoice: { header_image: null, footer_image: null, ...(current.invoice ?? {}), ...patch } } : current));
   const patchMail = (patch: Partial<MailSettings>) =>
     setSettings((current) => (current ? { ...current, mail: { ...(current.mail ?? EMPTY_MAIL_SETTINGS), ...patch } } : current));
+  const patchNotify = (patch: Partial<NotifySettings>) =>
+    setSettings((current) => (current ? { ...current, notify: { ...EMPTY_NOTIFY_SETTINGS, ...(current.notify ?? {}), ...patch } } : current));
   const patchMaps = (patch: Partial<MapSettings>) =>
     setSettings((current) => (current ? { ...current, maps: { ...(current.maps ?? EMPTY_MAP_SETTINGS), ...patch } } : current));
 
@@ -205,7 +214,8 @@ export default function AdminSiteSettings() {
           contact: settings.contact ?? emptyContact,
           analytics: settings.analytics ?? emptyAnalytics,
           theme: settings.theme ?? emptyTheme,
-          mail: settings.mail ?? EMPTY_MAIL_SETTINGS,
+          mail: { ...EMPTY_MAIL_SETTINGS, ...(settings.mail ?? {}) },
+          notify: { ...EMPTY_NOTIFY_SETTINGS, ...(settings.notify ?? {}) },
           maps: settings.maps ?? EMPTY_MAP_SETTINGS,
           chat: { attachment_max_kb: settings.chat?.attachment_max_kb ?? CHAT_ATTACHMENT_DEFAULT_KB },
           invoice: { header_image: settings.invoice?.header_image?.id ?? null, footer_image: settings.invoice?.footer_image?.id ?? null },
@@ -217,14 +227,11 @@ export default function AdminSiteSettings() {
       // Peta di panel admin langsung memakai penyedia yang baru disimpan.
       resetMapTiles();
       setMapsVersion((n) => n + 1);
-      setNotice(t('Pengaturan situs tersimpan.', 'Site settings saved.'));
+      toastOk(t('Pengaturan situs tersimpan', 'Site settings saved'));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setErrors(err.errors);
-        setError(err.message);
-      } else {
-        setError(errorMessage(err));
-      }
+      // Galat per field tetap tampil di field-nya (kartunya dibuka otomatis); ringkasannya lewat toast.
+      if (err instanceof ApiError && err.status === 422) setErrors(err.errors);
+      toastError(err, t('Pengaturan gagal disimpan', 'Could not save the settings'));
     } finally {
       setSaving(false);
     }
@@ -274,8 +281,19 @@ export default function AdminSiteSettings() {
   const tx = (value: { id?: string; en?: string } | undefined | null) => (lang === 'en' ? value?.en || value?.id : value?.id || value?.en) || '';
   const whatsappCount = (settings.contact?.whatsapp ? 1 : 0) + (settings.contact?.whatsapp_contacts?.length ?? 0);
   const slideCount = (settings.auth?.slides ?? []).filter((slide) => slide.media?.id).length;
-  const mail = settings.mail ?? EMPTY_MAIL_SETTINGS;
+  const mail = { ...EMPTY_MAIL_SETTINGS, ...(settings.mail ?? {}) };
   const maps = settings.maps ?? EMPTY_MAP_SETTINGS;
+  const notify: NotifySettings = { ...EMPTY_NOTIFY_SETTINGS, ...(settings.notify ?? {}) };
+  const notifyFilled = NOTIFY_TYPES.filter((type) => notify[type].length > 0).length;
+  // Baris kartu "Penerima email notifikasi": [jenis, label, kejadian yang dikirim, modul admin bila daftar kosong].
+  const notifyRows: [NotifyType, string, string, string][] = [
+    ['quote_requests', t('Permintaan penawaran harga (RFQ)', 'Price quote requests (RFQ)'), t('RFQ baru dan tanggapan customer atas penawaran harga (setuju, tolak, balas).', 'New RFQs and customer responses to price offers (accept, reject, counter).'), t('Order', 'Orders')],
+    ['sample_requests', t('Permintaan sampel', 'Sample requests'), t('Permintaan sampel baru.', 'New sample requests.'), t('Order', 'Orders')],
+    ['orders', t('Pesanan', 'Orders'), t('Pesanan baru dan penawaran ongkir CIF (permintaan, harga balasan, kesepakatan, kedaluwarsa).', 'New orders and CIF freight quotes (request, counter-offer, agreement, expiry).'), t('Order', 'Orders')],
+    ['payments', t('Pembayaran', 'Payments'), t('Bukti bayar yang diunggah customer dan pembayaran yang masuk.', 'Payment proofs uploaded by customers and incoming payments.'), t('Pembayaran', 'Payments')],
+    ['customers', t('Pendaftaran customer', 'Customer registrations'), t('Customer baru yang mendaftar dan menunggu persetujuan.', 'New customers who registered and wait for approval.'), t('Customer', 'Customers')],
+    ['wbs', t('Laporan WBS', 'WBS reports'), t('Laporan Whistle Blowing System baru. Email hanya memuat kode laporan, waktu, dan tautan ke panel admin, tanpa isi laporan.', 'New Whistle Blowing System reports. The email only carries the report code, time and a link to the admin panel, not the report content.'), t('Whistle Blowing System', 'Whistle Blowing System')],
+  ];
   const filled = (on: boolean) => (on ? t('ada', 'set') : t('kosong', 'empty'));
   const swatches = (keys: (keyof ThemeSettings)[]) => (
     <span className="admin-fold-swatches" aria-hidden="true">
@@ -306,8 +324,11 @@ export default function AdminSiteSettings() {
       mail.mode === 'off'
         ? t('Mati, email tidak dikirim', 'Off, no emails sent')
         : mail.mode === 'smtp'
-          ? short(`SMTP ${mail.host || t('(host kosong)', '(no host)')}${mail.from_address ? ` · ${mail.from_address}` : ''}`)
-          : t('Ikut konfigurasi server (.env)', 'Server configuration (.env)'),
+          ? short(`SMTP ${mail.host || t('(host kosong)', '(no host)')}${mail.from_address ? ` · ${mail.from_address}` : ''}${mail.redirect_to ? ` · ${t('dialihkan ke', 'redirected to')} ${mail.redirect_to}` : ''}`)
+          : short(`${t('Ikut konfigurasi server (.env)', 'Server configuration (.env)')}${mail.redirect_to ? ` · ${t('dialihkan ke', 'redirected to')} ${mail.redirect_to}` : ''}`),
+    penerima: notifyFilled
+      ? t(`${notifyFilled} dari ${NOTIFY_TYPES.length} jenis punya alamat sendiri`, `${notifyFilled} of ${NOTIFY_TYPES.length} types have their own addresses`)
+      : t('Semua ke akun admin bermodul terkait', 'All go to admin accounts with the matching module'),
     peta: maps.provider === 'google' ? 'Google Maps' : maps.provider === 'custom' ? t('Layanan tile lain', 'Custom tile service') : t('Bawaan (OpenStreetMap + Esri)', 'Default (OpenStreetMap + Esri)'),
   };
   const fold = (id: CardId): AdminCardCollapse => ({
@@ -332,14 +353,9 @@ export default function AdminSiteSettings() {
     <div>
       <AdminPageHead
         title={t('Pengaturan Situs', 'Site Settings')}
-        desc={t('Identitas perusahaan, teks footer, SEO bawaan, kanal chat, tema warna, email notifikasi, dan penyedia peta.', 'Company identity, footer texts, default SEO, chat channel, colour theme, notification email, and map provider.')}
+        desc={t('Identitas perusahaan, teks footer, SEO bawaan, kanal chat, tema warna, email notifikasi dan penerimanya, dan penyedia peta.', 'Company identity, footer texts, default SEO, chat channel, colour theme, notification email and its recipients, and map provider.')}
       />
 
-      {notice && (
-        <div className="admin-toast" role="status">
-          {notice}
-        </div>
-      )}
       {error && <p className="form-error">{error}</p>}
 
       <form
@@ -673,7 +689,33 @@ export default function AdminSiteSettings() {
           </div>
         </AdminCard>
 
-        <MailSettingsCard value={settings.mail ?? EMPTY_MAIL_SETTINGS} onChange={patchMail} errors={errors} collapse={fold('email')} />
+        <MailSettingsCard value={mail} onChange={patchMail} errors={errors} collapse={fold('email')} />
+
+        <AdminCard
+          collapse={fold('penerima')}
+          title={t('Penerima email notifikasi', 'Notification email recipients')}
+          desc={t(
+            `Alamat yang menerima email notifikasi untuk tim, per jenis kejadian (paling banyak ${NOTIFY_MAX_EMAILS} alamat per jenis). Boleh alamat tim seperti marketing@..., tidak harus akun admin. Notifikasi lonceng di panel admin tidak berubah. Email pesan kontak diatur per kategori di menu Kategori Pesan Kontak.`,
+            `Addresses that receive team notification emails, per event type (at most ${NOTIFY_MAX_EMAILS} addresses per type). Team mailboxes such as marketing@... are fine; they need not be admin accounts. Bell notifications in the admin panel do not change. Contact message emails are set per category under Contact Message Categories.`,
+          )}
+        >
+          <div className="admin-form">
+            {notifyRows.map(([type, label, events, moduleName]) => (
+              <EmailListInput
+                key={type}
+                label={label}
+                value={notify[type]}
+                onChange={(emails) => patchNotify({ [type]: emails })}
+                max={NOTIFY_MAX_EMAILS}
+                hint={`${events} ${t(
+                  `Kosong = dikirim ke akun admin aktif yang punya modul ${moduleName}. Terisi = hanya ke alamat di atas.`,
+                  `Empty = sent to active admin accounts with the ${moduleName} module. Filled = only to the addresses above.`,
+                )}`}
+                error={firstError(errors, `notify.${type}`)}
+              />
+            ))}
+          </div>
+        </AdminCard>
 
         <MapSettingsCard value={settings.maps ?? EMPTY_MAP_SETTINGS} onChange={patchMaps} errors={errors} version={mapsVersion} collapse={fold('peta')} />
 

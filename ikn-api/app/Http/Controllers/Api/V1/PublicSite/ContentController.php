@@ -10,8 +10,10 @@ use App\Http\Resources\GalleryItemResource;
 use App\Http\Resources\PostCategoryResource;
 use App\Http\Resources\PostResource;
 use App\Http\Resources\PostSummaryResource;
+use App\Http\Resources\PublicContactCategoryResource;
 use App\Models\Brochure;
 use App\Models\Certificate;
+use App\Models\ContactCategory;
 use App\Models\CustomerLogo;
 use App\Models\GalleryItem;
 use App\Models\Post;
@@ -49,6 +51,12 @@ class ContentController extends ApiController
             ->orderByDesc('published_at')->orderByDesc('id')->limit(3)->get();
 
         return $this->data((new PostResource($post))->resolve() + ['related' => PostSummaryResource::collection($related)->resolve()]);
+    }
+
+    /** Kategori pesan kontak aktif untuk dropdown formulir Kontak (ASUMSI A-114); tanpa email penerima dan akun admin. */
+    public function contactCategories()
+    {
+        return $this->data(PublicContactCategoryResource::collection(ContactCategory::active()->ordered()->get()));
     }
 
     public function gallery()

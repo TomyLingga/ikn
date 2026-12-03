@@ -7,7 +7,9 @@ import { useAuth } from '@/components/AuthProvider';
 import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
 import Select from '@/components/Select';
-import { api, ApiError, errorMessage } from '@/lib/api';
+import { toastError, toastOk, toastWarn } from '@/components/Toast';
+import { api, ApiError } from '@/lib/api';
+import { emailError, isEmail } from '@/lib/validation';
 import type { MailEncryption, MailMode, MailSettings } from '@/lib/cms';
 
 interface Props {
@@ -23,12 +25,16 @@ interface MailTestResult {
   mailer: string;
   host: string;
   from: string;
+  /** Alamat yang benar-benar dikirimi (alamat pengalihan bila pengalihan uji aktif). */
   to: string;
+  requestedTo?: string;
+  redirected?: boolean;
 }
 
 /**
  * Kartu "Notifikasi email" di Pengaturan Situs (ASUMSI A-82): mode pengiriman, SMTP webmail klien, dan tombol
  * "Kirim email uji" yang memakai nilai form (belum disimpan) lewat POST /admin/site-settings/mail-test.
+ * Pengalihan uji (`redirect_to`, ASUMSI A-116): selagi terisi, semua email keluar hanya dikirim ke alamat itu.
  */
 export default function MailSettingsCard({ value, onChange, errors, collapse }: Props) {
   const { lang } = useLang();
@@ -36,14 +42,20 @@ export default function MailSettingsCard({ value, onChange, errors, collapse }: 
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
   const [to, setTo] = useState(admin?.email ?? '');
   const [testing, setTesting] = useState(false);
-  const [testNotice, setTestNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const smtp = value.mode === 'smtp';
+  // Grup mail hanya boleh diubah super admin (bisa membelokkan email reset kata sandi akun lain).
+  const locked = admin?.role !== 'super_admin';
+  const redirect = (value.redirect_to ?? '').trim();
+  const redirectInvalid = emailError(redirect, lang === 'en' ? 'en' : 'id');
 
   async function sendTest() {
     if (testing) return;
+    if (!isEmail(to)) {
+      toastWarn(t('Isi alamat tujuan email uji dengan benar', 'Enter a valid address for the test email'));
+      return;
+    }
     setTesting(true);
-    setTestNotice(null);
     try {
       const result = await api<{ data: MailTestResult; message?: string }>('/admin/site-settings/mail-test', {
         method: 'POST',
@@ -51,22 +63,18 @@ export default function MailSettingsCard({ value, onChange, errors, collapse }: 
         raw: true,
       });
       const via = result.data.mode === 'smtp' ? `SMTP ${result.data.host}` : t('pengaturan server', 'server settings');
-      setTestNotice({ ok: true, text: `${result.message ?? t('Email uji terkirim.', 'Test email sent.')} (${via})` });
+      toastOk(t('Email uji terkirim', 'Test email sent'), `${result.message ?? result.data.to} (${via})`);
     } catch (err) {
-      const text =
-        err instanceof ApiError && err.status === 422 && Object.keys(err.errors).length
-          ? Object.values(err.errors)
-              .flat()
-              .join(' ')
-          : errorMessage(err);
-      setTestNotice({ ok: false, text });
+      // 422 validasi isian SMTP: gabungkan pesan per field; selain itu pesan dari server (mis. alasan SMTP menolak).
+      const fieldMessages = err instanceof ApiError && err.status === 422 ? Object.values(err.errors).flat().join(' ') : '';
+      toastError(fieldMessages || err, t('Email uji gagal dikirim', 'Test email failed'));
     } finally {
       setTesting(false);
     }
   }
 
   const fieldError = (key: keyof MailSettings) => firstError(errors, `mail.${key}`);
-  const text = (key: Exclude<keyof MailSettings, 'mode' | 'port' | 'encryption' | 'password'>, label: string, extra: Partial<JSX.IntrinsicElements['input']> = {}) => (
+  const text = (key: Exclude<keyof MailSettings, 'mode' | 'port' | 'encryption' | 'password' | 'redirect_to'>, label: string, extra: Partial<JSX.IntrinsicElements['input']> = {}) => (
     <label>
       <span className="field-label">{label}</span>
       <input value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} maxLength={190} disabled={!smtp} {...extra} />
@@ -83,6 +91,16 @@ export default function MailSettingsCard({ value, onChange, errors, collapse }: 
         'Automatic emails to customers and admins: account verification, approval/rejection, password reset, new orders, payment proofs, payment accepted/rejected, shipping, and payment reminders.',
       )}
     >
+      {locked && (
+        <p className="admin-field-hint" role="note">
+          {t(
+            'Hanya super admin yang bisa mengubah pengaturan email. Isian di bawah ditampilkan untuk dibaca saja.',
+            'Only a super admin can change the email settings. The fields below are read-only.',
+          )}
+        </p>
+      )}
+      {/* fieldset disabled mengunci semua kontrol di dalamnya untuk admin biasa (server juga menolak perubahan grup mail). */}
+      <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="admin-form">
         <label>
           <span className="field-label">{t('Pengiriman email', 'Email delivery')}</span>
@@ -157,6 +175,36 @@ export default function MailSettingsCard({ value, onChange, errors, collapse }: 
           {text('from_name', t('Nama pengirim', 'Sender name'), { placeholder: 'PT Industri Karet Nusantara', maxLength: 120 })}
         </div>
 
+        <label>
+          <span className="field-label">{t('Alihkan semua email ke (mode uji)', 'Redirect all email to (test mode)')}</span>
+          <input
+            type="email"
+            value={value.redirect_to ?? ''}
+            onChange={(e) => onChange({ redirect_to: e.target.value })}
+            placeholder={t('kosong = email dikirim ke penerima aslinya', 'empty = email goes to its real recipients')}
+            maxLength={190}
+            className="mono"
+            aria-invalid={redirectInvalid ? true : undefined}
+          />
+          <small className="admin-field-hint">
+            {t(
+              'Untuk server demo atau uji coba: selagi terisi, semua email (ke customer maupun admin) hanya dikirim ke alamat ini. Kosongkan di server produksi.',
+              'For a demo or test server: while filled, every email (to customers and admins) is delivered only to this address. Leave empty on the production server.',
+            )}
+          </small>
+          {redirectInvalid && <small className="cms-field-error">{redirectInvalid}</small>}
+          {fieldError('redirect_to') && <small className="cms-field-error">{fieldError('redirect_to')}</small>}
+        </label>
+        {redirect && !redirectInvalid && (
+          <p className="form-error" role="status">
+            <Icon name="alert" size={16} />{' '}
+            {t(
+              `Pengalihan uji aktif: customer dan admin tidak menerima email. Semua email dikirim ke ${redirect}.`,
+              `Test redirect is on: customers and admins receive no email. Every email goes to ${redirect}.`,
+            )}
+          </p>
+        )}
+
         <div className="admin-form-row" style={{ alignItems: 'end' }}>
           <label>
             <span className="field-label">{t('Kirim email uji ke', 'Send test email to')}</span>
@@ -174,12 +222,8 @@ export default function MailSettingsCard({ value, onChange, errors, collapse }: 
             'The test uses the values above even before saving, so you can verify them before pressing "Save settings".',
           )}
         </p>
-        {testNotice && (
-          <p className={testNotice.ok ? 'admin-inline-ok' : 'form-error'} role="status">
-            {testNotice.text}
-          </p>
-        )}
       </div>
+      </fieldset>
     </AdminCard>
   );
 }

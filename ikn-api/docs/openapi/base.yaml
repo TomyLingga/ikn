@@ -222,7 +222,7 @@ paths:
   /wbs:
     post:
       tags: [forms]
-      summary: Kirim laporan WBS (rate limit 5/jam per IP). Lampiran ke disk private.
+      summary: 'Kirim laporan WBS (rate limit 5/jam per IP). Lampiran ke disk private. Laporan baru memberi tahu admin (ASUMSI A-115): lonceng admin.wbs_report_new ke admin modul wbs dan email ke penerima notify.wbs (kosong = admin modul wbs); keduanya hanya memuat kode laporan, waktu masuk, dan tautan /admin/whistleblowing, tidak pernah subjek, isi, atau identitas pelapor.'
       requestBody:
         content:
           multipart/form-data:
@@ -260,23 +260,24 @@ paths:
   /contact:
     post:
       tags: [forms]
-      summary: Kirim pesan kontak (rate limit 5/jam per IP)
+      summary: 'Kirim pesan kontak (rate limit 5/jam per IP). Kategori wajib dan harus aktif (ASUMSI A-114). Lonceng admin.contact_message_new ke admin yang boleh membuka kategori; email (reply-to pengirim) ke alamat email kategori, atau ke admin yang boleh membuka kategori bila daftar emailnya kosong.'
       requestBody:
         content:
           application/json:
             schema:
               type: object
-              required: [name, email, message]
+              required: [categoryId, name, email, message]
               properties:
+                categoryId: { type: integer, description: 'id dari GET /content/contact-categories; tidak ada atau nonaktif = 422 categoryId' }
                 name: { type: string }
                 email: { type: string, format: email }
                 phone: { type: string }
                 subject: { type: string }
                 message: { type: string }
-                type: { type: string, enum: [contact, quote], default: contact }
+                type: { type: string, enum: [contact, quote], default: contact, description: 'Kolom lama; kategori berslug penawaran-harga selalu menyimpan quote' }
                 productSlug: { type: string }
       responses:
-        '201': { description: '{ data: { id, receivedAt }, message }' }
+        '201': { description: '{ data: { id, category: ContactCategoryRef, receivedAt }, message }' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/TooMany' }
 
@@ -434,7 +435,7 @@ paths:
     put:
       tags: [admin-settings]
       security: [{ cookieAuth: [] }]
-      summary: Perbarui sebagian (bersarang); kunci di luar skema diabaikan
+      summary: Perbarui sebagian (bersarang); kunci di luar skema diabaikan. Grup mail hanya bisa diubah super admin (403 FORBIDDEN untuk admin biasa yang mengirim nilai berbeda)
       requestBody:
         content:
           application/json:
@@ -446,7 +447,7 @@ paths:
     post:
       tags: [admin-settings]
       security: [{ cookieAuth: [] }]
-      summary: Kirim email uji (sinkron) memakai `mail` dari form (belum disimpan) atau pengaturan tersimpan bila `mail` tidak dikirim. Tidak menyimpan apa pun.
+      summary: 'Kirim email uji (sinkron) memakai `mail` dari form (belum disimpan) atau pengaturan tersimpan bila `mail` tidak dikirim. Tidak menyimpan apa pun. Bila pengalihan uji (mail.redirect_to, ASUMSI A-116) terisi, email uji mendarat di alamat pengalihan: data.to = alamat yang benar-benar dikirimi, data.requestedTo = isian `to`, data.redirected = true.'
       requestBody:
         content:
           application/json:
@@ -882,11 +883,12 @@ paths:
       parameters:
         - { name: unread, in: query, schema: { type: boolean } }
         - { name: type, in: query, schema: { type: string, enum: [contact, quote] } }
+        - { name: categoryId, in: query, description: 'Saring satu kategori (ASUMSI A-114); kategori yang tidak boleh dibuka akun ini menghasilkan daftar kosong', schema: { type: integer } }
         - { name: status, in: query, description: 'Status tindak lanjut (ASUMSI A-100); nilai lain diabaikan', schema: { type: string, enum: [new, in_progress, done] } }
         - { name: page, in: query, schema: { type: integer } }
         - { name: perPage, in: query, schema: { type: integer, default: 20 } }
       responses:
-        '200': { description: '{ data: ContactMessage[], meta { page, perPage, total, lastPage, counts { new, in_progress, done } } }; counts sepanjang waktu, tidak ikut filter' }
+        '200': { description: '{ data: ContactMessage[], meta { page, perPage, total, lastPage, counts { new, in_progress, done } } }. Daftar dan counts hanya mencakup kategori yang boleh dibuka akun ini (ASUMSI A-114: kategori tanpa akun terpilih = semua admin modul messages; dengan akun terpilih = akun itu + super admin). counts sepanjang waktu, ikut filter categoryId saja.' }
   /admin/contact-messages/{contactMessage}/read:
     put:
       tags: [admin-messages]
@@ -894,6 +896,7 @@ paths:
       parameters: [{ name: contactMessage, in: path, required: true, schema: { type: integer } }]
       responses:
         '200': { description: OK }
+        '404': { description: 'Pesan tidak ada, atau berada di kategori yang tidak boleh dibuka akun ini (ASUMSI A-114)' }
 
 components:
   securitySchemes:
@@ -1248,6 +1251,17 @@ components:
             password: { type: string, description: 'Disimpan terenkripsi (APP_KEY). Respons selalu "********" bila terisi; PUT dengan "********" = tidak mengubah, "" = hapus.' }
             from_address: { type: string, format: email, description: 'lowercase; wajib pada mode smtp' }
             from_name: { type: string, maxLength: 120 }
+            redirect_to: { type: string, format: email, description: 'Pengalihan uji (ASUMSI A-116), berlaku di semua mode. Terisi = SEMUA email keluar (customer dan admin, langsung maupun antrean, termasuk email uji) hanya dikirim ke alamat ini, cc/bcc dibuang. "" = email ke penerima aslinya. Untuk server demo ber-SMTP nyata.' }
+        notify:
+          type: object
+          description: 'Penerima email notifikasi admin per jenis (ASUMSI A-115), privat. Tiap nilai = daftar alamat (array, atau teks dipisah koma/titik koma/spasi): trim, huruf kecil, ganda digabung, tiap alamat harus email valid, paling banyak 10 (selain itu 422 notify.<jenis>). Daftar terisi = email jenis itu hanya ke alamat tersebut (satu email per alamat). Daftar kosong = ke akun admin aktif yang punya modul terkait. Lonceng panel admin tidak diatur di sini.'
+          properties:
+            wbs: { type: array, items: { type: string, format: email }, description: 'Laporan WBS baru (kosong = modul wbs)' }
+            quote_requests: { type: array, items: { type: string, format: email }, description: 'RFQ baru dan tanggapan customer atas penawaran harga (kosong = modul orders)' }
+            sample_requests: { type: array, items: { type: string, format: email }, description: 'Permintaan sampel baru (kosong = modul orders)' }
+            orders: { type: array, items: { type: string, format: email }, description: 'Email order untuk admin: pesanan baru, penawaran ongkir CIF diminta/dibalas/disepakati/kedaluwarsa (kosong = modul orders)' }
+            payments: { type: array, items: { type: string, format: email }, description: 'Bukti bayar diunggah / pembayaran masuk (kosong = modul payments)' }
+            customers: { type: array, items: { type: string, format: email }, description: 'Pendaftaran customer baru yang menunggu persetujuan (kosong = modul customers)' }
         maps:
           type: object
           description: 'Penyedia tile peta (A-98), privat; publik hanya membaca hasil jadinya di GET /geo/map-config. provider google mewajibkan google_api_key (422 maps.google_api_key); custom mewajibkan minimal satu URL (422 maps.custom_street_url). Menyimpan grup ini mengosongkan cache GET /geo/map-config.'
@@ -1306,7 +1320,10 @@ components:
         mailer: { type: string, description: 'mailer Laravel efektif (smtp, log, array, ...)' }
         host: { type: string }
         from: { type: string }
-        to: { type: string }
+        redirectTo: { type: string, nullable: true, description: 'Alamat pengalihan uji yang berlaku saat email uji dikirim (ASUMSI A-116)' }
+        to: { type: string, description: 'Alamat yang benar-benar dikirimi (alamat pengalihan bila pengalihan uji aktif)' }
+        requestedTo: { type: string, description: 'Isian `to` pada request' }
+        redirected: { type: boolean }
     Page:
       type: object
       properties:
@@ -1500,6 +1517,7 @@ components:
       properties:
         id: { type: integer }
         type: { type: string, enum: [contact, quote] }
+        category: { allOf: [{ $ref: '#/components/schemas/ContactCategoryRef' }], nullable: true, description: 'Kategori pesan (ASUMSI A-114); pesan lama dimigrasi ke penawaran-harga (type quote) atau lainnya' }
         name: { type: string }
         email: { type: string }
         phone: { type: string, nullable: true }

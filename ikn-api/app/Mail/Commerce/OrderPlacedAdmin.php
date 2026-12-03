@@ -8,9 +8,10 @@ use App\Models\User;
 // Ke admin bermodul orders saat order baru dibuat (ASUMSI A-26). Bahasa admin: id.
 class OrderPlacedAdmin extends OrderMailable
 {
-    public User $admin;
+    /** Akun admin penerima; null = alamat polos dari pengaturan penerima (sapaan netral, bahasa id). */
+    public ?User $admin;
 
-    public function __construct(Order $order, User $admin)
+    public function __construct(Order $order, ?User $admin = null)
     {
         parent::__construct($order, 'id');
         $this->admin = $admin;

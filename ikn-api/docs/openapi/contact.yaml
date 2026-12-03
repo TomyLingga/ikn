@@ -1,0 +1,150 @@
+# Fragmen OpenAPI kategori pesan kontak (ASUMSI A-114). Digabung oleh docs/openapi/merge.py.
+# Perubahan di fragmen lain untuk fitur yang sama: base.yaml (POST /contact wajib categoryId, GET /admin/contact-messages
+# + categoryId, ContactMessage.category, SiteSettings.notify + mail.redirect_to, MailTestResult), requests.yaml
+# (PUT /admin/contact-messages/{id}/status + categoryId), messaging.yaml (badge contactMessages per kategori).
+paths:
+  /content/contact-categories:
+    get:
+      tags: [content]
+      summary: 'Kategori pesan kontak aktif untuk dropdown formulir Kontak, urut sort_order (ASUMSI A-114). Publik; tidak pernah memuat email penerima atau akun admin.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/PublicContactCategory' } } } } } } }
+
+  /admin/contact-categories:
+    get:
+      tags: [admin-messages]
+      security: [{ cookieAuth: [] }]
+      summary: 'Semua kategori pesan kontak beserta email penerima, akun yang boleh membuka, dan jumlah pesan (modul settings).'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ContactCategory' } } } } } } }
+        '403': { description: FORBIDDEN (tanpa modul settings) }
+    post:
+      tags: [admin-messages]
+      security: [{ cookieAuth: [] }]
+      summary: 'Tambah kategori (modul settings). Slug dibuat dari nama ID (diberi akhiran -2, -3 bila sudah ada) dan tidak berubah lagi.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ContactCategoryInput' } } }
+      responses:
+        '201': { description: '{ data: ContactCategory }' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /admin/contact-categories/admin-options:
+    get:
+      tags: [admin-messages]
+      security: [{ cookieAuth: [] }]
+      summary: 'Pilihan akun untuk "akun yang boleh membuka": admin aktif yang punya modul messages, urut nama (modul settings). Super admin ikut tampil dengan isSuperAdmin true; mereka selalu bisa membuka semua kategori.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        email: { type: string }
+                        isSuperAdmin: { type: boolean }
+  /admin/contact-categories/{contactCategory}:
+    put:
+      tags: [admin-messages]
+      security: [{ cookieAuth: [] }]
+      summary: 'Ubah kategori (modul settings). Kunci yang tidak dikirim tidak diubah; adminIds yang dikirim menggantikan seluruh daftar akun. Kategori bawaan tidak bisa dinonaktifkan (422 isActive).'
+      parameters: [{ name: contactCategory, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ContactCategoryInput' } } }
+      responses:
+        '200': { description: '{ data: ContactCategory }' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [admin-messages]
+      security: [{ cookieAuth: [] }]
+      summary: 'Hapus kategori (modul settings). Kategori yang masih punya pesan hanya bisa dihapus dengan moveTo: semua pesannya dipindahkan ke kategori itu lebih dulu (tanpa notifikasi).'
+      parameters:
+        - { name: contactCategory, in: path, required: true, schema: { type: integer } }
+        - { name: moveTo, in: query, description: 'id kategori tujuan pesan-pesan kategori ini; wajib bila kategori masih punya pesan', schema: { type: integer } }
+      responses:
+        '200': { description: '{ data: { deleted: true } }' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'CONTACT_CATEGORY_DEFAULT (kategori bawaan) atau CONTACT_CATEGORY_IN_USE (masih punya pesan dan moveTo tidak dikirim; meta.messageCount)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: 'moveTo sama dengan kategori ini atau tidak ada' }
+
+  /admin/contact-messages/categories:
+    get:
+      tags: [admin-messages]
+      security: [{ cookieAuth: [] }]
+      summary: 'Semua kategori (aktif dan nonaktif) untuk filter daftar dan pilihan "pindahkan" di Pesan Kontak (modul messages). canOpen = akun ini boleh membuka pesan di kategori itu.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ContactCategoryOption' } } } } } } }
+
+components:
+  schemas:
+    ContactCategoryRef:
+      type: object
+      description: Kategori pada sebuah pesan kontak
+      properties:
+        id: { type: integer }
+        slug: { type: string, example: keluhan-pelanggan }
+        name: { $ref: '#/components/schemas/I18n' }
+    PublicContactCategory:
+      type: object
+      properties:
+        id: { type: integer }
+        slug: { type: string, example: penawaran-harga, description: 'Dipakai tautan /kontak?category=<slug>; penawaran-harga juga tujuan /kontak?type=quote' }
+        name: { $ref: '#/components/schemas/I18n' }
+        helpText: { allOf: [{ $ref: '#/components/schemas/I18n' }], nullable: true, description: 'Teks di bawah dropdown saat kategori dipilih; null bila kosong' }
+        helpUrl: { type: string, nullable: true, example: /permintaan/penawaran, description: 'Path situs (diawali satu /) atau alamat http(s)' }
+        helpLinkLabel: { allOf: [{ $ref: '#/components/schemas/I18n' }], nullable: true }
+        isDefault: { type: boolean }
+    ContactCategory:
+      type: object
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        name: { $ref: '#/components/schemas/I18n' }
+        helpText: { $ref: '#/components/schemas/I18n' }
+        helpUrl: { type: string, nullable: true }
+        helpLinkLabel: { $ref: '#/components/schemas/I18n' }
+        emails: { type: array, maxItems: 10, items: { type: string, format: email }, description: 'Penerima email pesan baru di kategori ini (huruf kecil, tanpa ganda). Kosong = email ke akun admin yang boleh membuka kategori.' }
+        admins:
+          type: array
+          description: 'Akun yang boleh membuka kategori. Kosong = semua admin aktif bermodul messages. Terisi = hanya akun ini (tetap wajib modul messages) dan super admin.'
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              email: { type: string }
+              eligible: { type: boolean, description: 'false = akun terhapus, tidak aktif, atau tanpa modul messages; tetap tercatat (pembatasan tidak terbuka sendiri) tetapi tidak bisa membuka' }
+        isActive: { type: boolean, description: 'false = tidak tampil di formulir publik; pesan lamanya tetap ada' }
+        isDefault: { type: boolean, description: 'Kategori bawaan ("Lainnya"): tujuan pesan tanpa kategori, tidak bisa dihapus atau dinonaktifkan' }
+        sortOrder: { type: integer }
+        messageCount: { type: integer, nullable: true }
+    ContactCategoryInput:
+      type: object
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/I18n' }
+        emails: { type: array, maxItems: 10, items: { type: string, format: email, maxLength: 190 }, description: 'Dirapikan dulu (trim, huruf kecil, ganda digabung), lalu dicek: tiap alamat valid, paling banyak 10' }
+        adminIds: { type: array, items: { type: integer }, description: 'id akun berperan admin atau super_admin' }
+        isActive: { type: boolean }
+        sortOrder: { type: integer, minimum: 0, maximum: 10000, description: 'Kosong saat membuat = di urutan terakhir' }
+        helpText: { $ref: '#/components/schemas/I18n' }
+        helpUrl: { type: string, nullable: true, maxLength: 300, description: 'Path situs (diawali satu /) atau http(s); selain itu 422' }
+        helpLinkLabel: { $ref: '#/components/schemas/I18n' }
+    ContactCategoryOption:
+      type: object
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        name: { $ref: '#/components/schemas/I18n' }
+        isActive: { type: boolean }
+        isDefault: { type: boolean }
+        canOpen: { type: boolean }

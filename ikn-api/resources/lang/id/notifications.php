@@ -210,6 +210,15 @@ return [
             'title' => 'Pesan kontak baru',
             'body' => ':name mengirim pesan: :subject',
         ],
+        // Kategori pesan kontak dan laporan WBS (ASUMSI A-114, A-115). Lonceng WBS tidak memuat isi laporan.
+        'contact_message_moved' => [
+            'title' => 'Pesan kontak dipindahkan',
+            'body' => 'Pesan dari :name dipindahkan ke kategori :category.',
+        ],
+        'wbs_report_new' => [
+            'title' => 'Laporan WBS baru',
+            'body' => 'Laporan :code masuk pada :time.',
+        ],
         // Penawaran harga RFQ (ASUMSI A-106).
         'rfq_offer_accepted' => [
             'title' => 'Penawaran harga disetujui',

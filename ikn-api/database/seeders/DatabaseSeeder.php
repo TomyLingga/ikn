@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
             DeliveryTermSeeder::class,   // cara serah terima (Loco aktif, Franco nonaktif, FOB, CIF)
             PaymentTermSeeder::class,    // syarat pembayaran ekspor (T/T di muka, 30/70 terhadap B/L)
             CommerceDemoSeeder::class,   // order demo di berbagai status + payment
+            ContactCategorySeeder::class, // kategori pesan kontak bawaan (A-114); sebelum pesan kontak demo
             DemoCasesSeeder::class,      // kasus lain: WBS, pesan kontak, stok rendah/habis, audit log
             RequestDemoSeeder::class,    // permintaan penawaran (RFQ) dan sampel di berbagai status (A-100, A-101)
             RfqOfferDemoSeeder::class,   // penawaran harga RFQ: satu dalam negosiasi, satu sudah menjadi order (A-106)

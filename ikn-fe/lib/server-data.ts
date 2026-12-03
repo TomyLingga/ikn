@@ -17,6 +17,7 @@ import type {
   PostCategory,
   PostDetail,
   PostSummary,
+  PublicContactCategory,
   SiteData,
   SiteSettings,
 } from '@/lib/cms';
@@ -201,6 +202,11 @@ export function fetchBrochures(): Promise<BrochureData[]> {
 
 export function fetchCustomerLogos(): Promise<CustomerLogoData[]> {
   return safe<CustomerLogoData[]>('/content/customer-logos', [], true);
+}
+
+/** Kategori pesan kontak aktif untuk dropdown formulir Kontak (ASUMSI A-114). */
+export function fetchContactCategories(): Promise<PublicContactCategory[]> {
+  return safe<PublicContactCategory[]>('/content/contact-categories', [], true);
 }
 
 export function fetchDocLinks(category?: string): Promise<DocLinkData[]> {

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\AuditLog;
+use App\Models\ContactCategory;
 use App\Models\ContactMessage;
 use App\Models\Media;
 use App\Models\Post;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Kasus demo di luar order (dijalankan setelah CommerceDemoSeeder):
  * - laporan WBS di tiga status (baru/anonim, ditinjau, ditutup + lampiran),
- * - pesan kontak (belum dibaca, permintaan penawaran produk, sudah dibaca),
+ * - pesan kontak (belum dibaca, permintaan penawaran produk, sudah dibaca) di tiga kategori berbeda (A-114),
  * - stok: opname minus → stok rendah di dashboard, pindah stok → stok habis, produksi masuk,
  * - audit log contoh aksi admin (produk, pembayaran, pengaturan, stok, berita).
  * Idempoten: tiap bagian dilewati bila datanya sudah ada.
@@ -105,10 +106,12 @@ class DemoCasesSeeder extends Seeder
         if (ContactMessage::exists()) {
             return;
         }
+        // Kategori bawaan (ContactCategorySeeder); slug yang tidak ada = kategori bawaan "Lainnya" lewat model.
+        $category = fn (string $slug) => ContactCategory::where('slug', $slug)->value('id');
 
         // Permintaan penawaran dari halaman produk (belum dibaca, 3 jam lalu).
         $this->at($now->copy()->subHours(3), fn () => ContactMessage::create([
-            'type' => ContactMessage::TYPE_QUOTE, 'name' => 'Rizky Pratama', 'email' => 'rizky@catnusantara.co.id', 'phone' => '+6281288899900',
+            'type' => ContactMessage::TYPE_QUOTE, 'category_id' => $category(ContactCategory::SLUG_QUOTE), 'name' => 'Rizky Pratama', 'email' => 'rizky@catnusantara.co.id', 'phone' => '+6281288899900',
             'subject' => 'Penawaran Resiprene 35 untuk 5 ton/bulan',
             'message' => 'Kami produsen cat anti-karat di Bekasi dan membutuhkan Resiprene 35 sekitar 5 ton per bulan. Mohon penawaran harga, lead time, dan spesifikasi teknis (CoA) terbaru.',
             'meta' => ['productSlug' => 'resiprene-35', 'ip' => '114.124.1.10', 'userAgent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130'],
@@ -116,7 +119,7 @@ class DemoCasesSeeder extends Seeder
 
         // Pesan kontak umum (belum dibaca, kemarin).
         $this->at($now->copy()->subDay()->setTime(10, 25), fn () => ContactMessage::create([
-            'type' => ContactMessage::TYPE_CONTACT, 'name' => 'Maria Tan', 'email' => 'maria.tan@asiarubbertrade.com', 'phone' => '+6596221122',
+            'type' => ContactMessage::TYPE_CONTACT, 'category_id' => $category('kemitraan'), 'name' => 'Maria Tan', 'email' => 'maria.tan@asiarubbertrade.com', 'phone' => '+6596221122',
             'subject' => 'Distributor untuk pasar Singapura',
             'message' => 'We are interested in becoming a distributor for Resiprene products in Singapore and Malaysia. Could you share your distributor requirements and export price list?',
             'meta' => ['ip' => '203.116.4.21', 'userAgent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) Safari/605.1.15'],
@@ -125,7 +128,7 @@ class DemoCasesSeeder extends Seeder
 
         // Pesan lama yang sudah dibaca (15 hari lalu).
         $this->at($now->copy()->subDays(15)->setTime(14, 50), fn () => ContactMessage::create([
-            'type' => ContactMessage::TYPE_CONTACT, 'name' => 'Agus Salim', 'email' => 'agus.salim88@gmail.com', 'phone' => '081377711122',
+            'type' => ContactMessage::TYPE_CONTACT, 'category_id' => $category('rekrutmen'), 'name' => 'Agus Salim', 'email' => 'agus.salim88@gmail.com', 'phone' => '081377711122',
             'subject' => 'Lowongan kerja operator produksi',
             'message' => 'Selamat siang, apakah PT IKN sedang membuka lowongan operator produksi di Tanjung Morawa? Saya berpengalaman 5 tahun di pabrik karet.',
             'meta' => ['ip' => '36.72.8.4', 'userAgent' => 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile'],

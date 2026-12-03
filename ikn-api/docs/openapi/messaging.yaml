@@ -293,7 +293,7 @@ paths:
                       chat: { type: integer, nullable: true, description: percakapan aktif (tidak diarsipkan) dengan pesan customer belum dibaca (modul chat) }
                       quoteRequests: { type: integer, nullable: true, description: 'RFQ yang menunggu tindakan admin (modul orders, ASUMSI A-100/A-106): status new, plus in_progress yang belum punya putaran penawaran atau yang putaran terakhirnya dibalas harga oleh customer (proposed oleh customer), ditolak, atau kedaluwarsa. RFQ quoted/accepted (giliran customer) tidak dihitung.' }
                       sampleRequests: { type: integer, nullable: true, description: 'permintaan sampel berstatus new (modul orders, ASUMSI A-101)' }
-                      contactMessages: { type: integer, nullable: true, description: 'pesan kontak berstatus tindak lanjut new (modul messages, ASUMSI A-100)' }
+                      contactMessages: { type: integer, nullable: true, description: 'pesan kontak berstatus tindak lanjut new di kategori yang boleh dibuka akun ini (modul messages, ASUMSI A-100, A-114)' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /admin/notifications:
     get:

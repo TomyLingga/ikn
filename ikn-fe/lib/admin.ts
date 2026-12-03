@@ -862,6 +862,53 @@ export function defaultDateRange(now: Date = new Date()): { from: string; to: st
   return { from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(now) };
 }
 
+// ---- Kategori pesan kontak (ASUMSI A-114) ----
+/** Akun admin pada kategori. `eligible` false = akun tidak aktif lagi atau kehilangan modul Pesan Kontak. */
+export interface ContactCategoryAdmin {
+  id: number;
+  name: string;
+  email: string;
+  eligible: boolean;
+}
+
+/** Baris GET /admin/contact-categories (modul settings). */
+export interface ContactCategoryRow {
+  id: number;
+  slug: string;
+  name: I18n;
+  helpText: I18n;
+  helpUrl: string | null;
+  helpLinkLabel: I18n;
+  /** Penerima email pesan baru; kosong = akun admin yang boleh membuka kategori. */
+  emails: string[];
+  /** Akun yang boleh membuka; kosong = semua admin aktif bermodul Pesan Kontak. */
+  admins: ContactCategoryAdmin[];
+  isActive: boolean;
+  /** Kategori bawaan ("Lainnya"): tidak bisa dihapus atau dinonaktifkan. */
+  isDefault: boolean;
+  sortOrder: number;
+  messageCount: number | null;
+}
+
+/** Pilihan akun: GET /admin/contact-categories/admin-options (admin aktif bermodul Pesan Kontak). */
+export interface ContactAdminOption {
+  id: number;
+  name: string;
+  email: string;
+  isSuperAdmin: boolean;
+}
+
+/** Kategori untuk filter dan pilihan "pindahkan" di Pesan Kontak: GET /admin/contact-messages/categories. */
+export interface ContactCategoryOption {
+  id: number;
+  slug: string;
+  name: I18n;
+  isActive: boolean;
+  isDefault: boolean;
+  /** Akun ini boleh membuka pesan di kategori tersebut. */
+  canOpen: boolean;
+}
+
 /** Event jendela untuk meminta sidebar admin menghitung ulang badge (mis. setelah verifikasi pembayaran). */
 export const ADMIN_BADGES_EVENT = 'ikn:admin-badges';
 

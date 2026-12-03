@@ -11,6 +11,8 @@ class ContactMessageResource extends JsonResource
         return [
             'id' => $this->id,
             'type' => $this->type,
+            // Kategori pesan (ASUMSI A-114): { id, slug, name {id,en} }.
+            'category' => $this->relationLoaded('category') && $this->category ? $this->category->toSummary() : null,
             'name' => $this->name,
             'email' => $this->email,
             'phone' => $this->phone,

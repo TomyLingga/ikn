@@ -490,7 +490,9 @@ paths:
     post:
       tags:
       - forms
-      summary: Kirim laporan WBS (rate limit 5/jam per IP). Lampiran ke disk private.
+      summary: 'Kirim laporan WBS (rate limit 5/jam per IP). Lampiran ke disk private. Laporan baru memberi tahu admin (ASUMSI A-115): lonceng
+        admin.wbs_report_new ke admin modul wbs dan email ke penerima notify.wbs (kosong = admin modul wbs); keduanya hanya memuat kode laporan,
+        waktu masuk, dan tautan /admin/whistleblowing, tidak pernah subjek, isi, atau identitas pelapor.'
       requestBody:
         content:
           multipart/form-data:
@@ -559,17 +561,23 @@ paths:
     post:
       tags:
       - forms
-      summary: Kirim pesan kontak (rate limit 5/jam per IP)
+      summary: Kirim pesan kontak (rate limit 5/jam per IP). Kategori wajib dan harus aktif (ASUMSI A-114). Lonceng admin.contact_message_new
+        ke admin yang boleh membuka kategori; email (reply-to pengirim) ke alamat email kategori, atau ke admin yang boleh membuka kategori bila
+        daftar emailnya kosong.
       requestBody:
         content:
           application/json:
             schema:
               type: object
               required:
+              - categoryId
               - name
               - email
               - message
               properties:
+                categoryId:
+                  type: integer
+                  description: id dari GET /content/contact-categories; tidak ada atau nonaktif = 422 categoryId
                 name:
                   type: string
                 email:
@@ -587,11 +595,12 @@ paths:
                   - contact
                   - quote
                   default: contact
+                  description: Kolom lama; kategori berslug penawaran-harga selalu menyimpan quote
                 productSlug:
                   type: string
       responses:
         '201':
-          description: '{ data: { id, receivedAt }, message }'
+          description: '{ data: { id, category: ContactCategoryRef, receivedAt }, message }'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -922,7 +931,8 @@ paths:
       - admin-settings
       security:
       - cookieAuth: []
-      summary: Perbarui sebagian (bersarang); kunci di luar skema diabaikan
+      summary: Perbarui sebagian (bersarang); kunci di luar skema diabaikan. Grup mail hanya bisa diubah super admin (403 FORBIDDEN untuk admin
+        biasa yang mengirim nilai berbeda)
       requestBody:
         content:
           application/json:
@@ -939,8 +949,9 @@ paths:
       - admin-settings
       security:
       - cookieAuth: []
-      summary: Kirim email uji (sinkron) memakai `mail` dari form (belum disimpan) atau pengaturan tersimpan bila `mail` tidak dikirim. Tidak
-        menyimpan apa pun.
+      summary: 'Kirim email uji (sinkron) memakai `mail` dari form (belum disimpan) atau pengaturan tersimpan bila `mail` tidak dikirim. Tidak
+        menyimpan apa pun. Bila pengalihan uji (mail.redirect_to, ASUMSI A-116) terisi, email uji mendarat di alamat pengalihan: data.to = alamat
+        yang benar-benar dikirimi, data.requestedTo = isian `to`, data.redirected = true.'
       requestBody:
         content:
           application/json:
@@ -1858,6 +1869,11 @@ paths:
           enum:
           - contact
           - quote
+      - name: categoryId
+        in: query
+        description: Saring satu kategori (ASUMSI A-114); kategori yang tidak boleh dibuka akun ini menghasilkan daftar kosong
+        schema:
+          type: integer
       - name: status
         in: query
         description: Status tindak lanjut (ASUMSI A-100); nilai lain diabaikan
@@ -1878,8 +1894,9 @@ paths:
           default: 20
       responses:
         '200':
-          description: '{ data: ContactMessage[], meta { page, perPage, total, lastPage, counts { new, in_progress, done } } }; counts sepanjang
-            waktu, tidak ikut filter'
+          description: '{ data: ContactMessage[], meta { page, perPage, total, lastPage, counts { new, in_progress, done } } }. Daftar dan counts
+            hanya mencakup kategori yang boleh dibuka akun ini (ASUMSI A-114: kategori tanpa akun terpilih = semua admin modul messages; dengan
+            akun terpilih = akun itu + super admin). counts sepanjang waktu, ikut filter categoryId saja.'
   /admin/contact-messages/{contactMessage}/read:
     put:
       tags:
@@ -1895,6 +1912,8 @@ paths:
       responses:
         '200':
           description: OK
+        '404':
+          description: Pesan tidak ada, atau berada di kategori yang tidak boleh dibuka akun ini (ASUMSI A-114)
   /auth/register:
     post:
       tags:
@@ -6169,6 +6188,169 @@ paths:
                     $ref: '#/components/schemas/PageMeta'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /content/contact-categories:
+    get:
+      tags:
+      - content
+      summary: Kategori pesan kontak aktif untuk dropdown formulir Kontak, urut sort_order (ASUMSI A-114). Publik; tidak pernah memuat email penerima
+        atau akun admin.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicContactCategory'
+  /admin/contact-categories:
+    get:
+      tags:
+      - admin-messages
+      security:
+      - cookieAuth: []
+      summary: Semua kategori pesan kontak beserta email penerima, akun yang boleh membuka, dan jumlah pesan (modul settings).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactCategory'
+        '403':
+          description: FORBIDDEN (tanpa modul settings)
+    post:
+      tags:
+      - admin-messages
+      security:
+      - cookieAuth: []
+      summary: Tambah kategori (modul settings). Slug dibuat dari nama ID (diberi akhiran -2, -3 bila sudah ada) dan tidak berubah lagi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactCategoryInput'
+      responses:
+        '201':
+          description: '{ data: ContactCategory }'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/contact-categories/admin-options:
+    get:
+      tags:
+      - admin-messages
+      security:
+      - cookieAuth: []
+      summary: 'Pilihan akun untuk "akun yang boleh membuka": admin aktif yang punya modul messages, urut nama (modul settings). Super admin ikut
+        tampil dengan isSuperAdmin true; mereka selalu bisa membuka semua kategori.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        name:
+                          type: string
+                        email:
+                          type: string
+                        isSuperAdmin:
+                          type: boolean
+  /admin/contact-categories/{contactCategory}:
+    put:
+      tags:
+      - admin-messages
+      security:
+      - cookieAuth: []
+      summary: Ubah kategori (modul settings). Kunci yang tidak dikirim tidak diubah; adminIds yang dikirim menggantikan seluruh daftar akun.
+        Kategori bawaan tidak bisa dinonaktifkan (422 isActive).
+      parameters:
+      - name: contactCategory
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactCategoryInput'
+      responses:
+        '200':
+          description: '{ data: ContactCategory }'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags:
+      - admin-messages
+      security:
+      - cookieAuth: []
+      summary: 'Hapus kategori (modul settings). Kategori yang masih punya pesan hanya bisa dihapus dengan moveTo: semua pesannya dipindahkan
+        ke kategori itu lebih dulu (tanpa notifikasi).'
+      parameters:
+      - name: contactCategory
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: moveTo
+        in: query
+        description: id kategori tujuan pesan-pesan kategori ini; wajib bila kategori masih punya pesan
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: '{ data: { deleted: true } }'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: CONTACT_CATEGORY_DEFAULT (kategori bawaan) atau CONTACT_CATEGORY_IN_USE (masih punya pesan dan moveTo tidak dikirim; meta.messageCount)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: moveTo sama dengan kategori ini atau tidak ada
+  /admin/contact-messages/categories:
+    get:
+      tags:
+      - admin-messages
+      security:
+      - cookieAuth: []
+      summary: Semua kategori (aktif dan nonaktif) untuk filter daftar dan pilihan "pindahkan" di Pesan Kontak (modul messages). canOpen = akun
+        ini boleh membuka pesan di kategori itu.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactCategoryOption'
   /customer/badges:
     get:
       tags:
@@ -6912,7 +7094,8 @@ paths:
                       contactMessages:
                         type: integer
                         nullable: true
-                        description: pesan kontak berstatus tindak lanjut new (modul messages, ASUMSI A-100)
+                        description: pesan kontak berstatus tindak lanjut new di kategori yang boleh dibuka akun ini (modul messages, ASUMSI A-100,
+                          A-114)
         '403':
           $ref: '#/components/responses/Forbidden'
   /admin/notifications:
@@ -8605,7 +8788,8 @@ paths:
       - admin-messages
       security:
       - cookieAuth: []
-      summary: Detail pesan kontak (tautan ?open= dari lonceng/email admin); modul messages
+      summary: Detail pesan kontak (tautan ?open= dari lonceng/email admin); modul messages. Pesan di kategori yang tidak boleh dibuka akun ini
+        = 404 (ASUMSI A-114).
       parameters:
       - name: contactMessage
         in: path
@@ -8623,7 +8807,10 @@ paths:
       - admin-messages
       security:
       - cookieAuth: []
-      summary: Ubah status tindak lanjut pesan kontak (new|in_progress|done) + catatan internal; juga menandai dibaca
+      summary: 'Ubah status tindak lanjut pesan kontak (new|in_progress|done) + catatan internal; juga menandai dibaca. Dengan categoryId berbeda
+        dari kategori pesan, pesan dipindahkan (ASUMSI A-114): tujuan harus kategori aktif (boleh kategori yang tidak bisa dibuka akun ini), pesan
+        kembali belum dibaca, admin yang boleh membuka kategori tujuan mendapat lonceng admin.contact_message_moved (pelaku dilewati) dan penerima
+        email kategori tujuan mendapat email.'
       parameters:
       - name: contactMessage
         in: path
@@ -8649,9 +8836,16 @@ paths:
                   type: string
                   nullable: true
                   maxLength: 2000
+                categoryId:
+                  type: integer
+                  nullable: true
+                  description: Kategori tujuan; kosong atau sama dengan kategori saat ini = tidak pindah
       responses:
         '200':
-          description: '{ data: ContactMessage }'
+          description: '{ data: ContactMessage + { moved: boolean, canOpen: boolean } }; canOpen false = pesan sudah di kategori yang tidak bisa
+            dibuka akun ini (permintaan berikutnya 404)'
+        '404':
+          description: Pesan tidak ada, atau berada di kategori yang tidak boleh dibuka akun ini
         '422':
           $ref: '#/components/responses/ValidationError'
 components:
@@ -9464,6 +9658,56 @@ components:
             from_name:
               type: string
               maxLength: 120
+            redirect_to:
+              type: string
+              format: email
+              description: Pengalihan uji (ASUMSI A-116), berlaku di semua mode. Terisi = SEMUA email keluar (customer dan admin, langsung maupun
+                antrean, termasuk email uji) hanya dikirim ke alamat ini, cc/bcc dibuang. "" = email ke penerima aslinya. Untuk server demo ber-SMTP
+                nyata.
+        notify:
+          type: object
+          description: 'Penerima email notifikasi admin per jenis (ASUMSI A-115), privat. Tiap nilai = daftar alamat (array, atau teks dipisah
+            koma/titik koma/spasi): trim, huruf kecil, ganda digabung, tiap alamat harus email valid, paling banyak 10 (selain itu 422 notify.<jenis>).
+            Daftar terisi = email jenis itu hanya ke alamat tersebut (satu email per alamat). Daftar kosong = ke akun admin aktif yang punya modul
+            terkait. Lonceng panel admin tidak diatur di sini.'
+          properties:
+            wbs:
+              type: array
+              items:
+                type: string
+                format: email
+              description: Laporan WBS baru (kosong = modul wbs)
+            quote_requests:
+              type: array
+              items:
+                type: string
+                format: email
+              description: RFQ baru dan tanggapan customer atas penawaran harga (kosong = modul orders)
+            sample_requests:
+              type: array
+              items:
+                type: string
+                format: email
+              description: Permintaan sampel baru (kosong = modul orders)
+            orders:
+              type: array
+              items:
+                type: string
+                format: email
+              description: 'Email order untuk admin: pesanan baru, penawaran ongkir CIF diminta/dibalas/disepakati/kedaluwarsa (kosong = modul
+                orders)'
+            payments:
+              type: array
+              items:
+                type: string
+                format: email
+              description: Bukti bayar diunggah / pembayaran masuk (kosong = modul payments)
+            customers:
+              type: array
+              items:
+                type: string
+                format: email
+              description: Pendaftaran customer baru yang menunggu persetujuan (kosong = modul customers)
         maps:
           type: object
           description: Penyedia tile peta (A-98), privat; publik hanya membaca hasil jadinya di GET /geo/map-config. provider google mewajibkan
@@ -9618,8 +9862,18 @@ components:
           type: string
         from:
           type: string
+        redirectTo:
+          type: string
+          nullable: true
+          description: Alamat pengalihan uji yang berlaku saat email uji dikirim (ASUMSI A-116)
         to:
           type: string
+          description: Alamat yang benar-benar dikirimi (alamat pengalihan bila pengalihan uji aktif)
+        requestedTo:
+          type: string
+          description: Isian `to` pada request
+        redirected:
+          type: boolean
     Page:
       type: object
       properties:
@@ -10022,6 +10276,11 @@ components:
           enum:
           - contact
           - quote
+        category:
+          allOf:
+          - $ref: '#/components/schemas/ContactCategoryRef'
+          nullable: true
+          description: Kategori pesan (ASUMSI A-114); pesan lama dimigrasi ke penawaran-harga (type quote) atau lainnya
         name:
           type: string
         email:
@@ -15444,6 +15703,146 @@ components:
         createdAt:
           type: string
           format: date-time
+    ContactCategoryRef:
+      type: object
+      description: Kategori pada sebuah pesan kontak
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+          example: keluhan-pelanggan
+        name:
+          $ref: '#/components/schemas/I18n'
+    PublicContactCategory:
+      type: object
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+          example: penawaran-harga
+          description: Dipakai tautan /kontak?category=<slug>; penawaran-harga juga tujuan /kontak?type=quote
+        name:
+          $ref: '#/components/schemas/I18n'
+        helpText:
+          allOf:
+          - $ref: '#/components/schemas/I18n'
+          nullable: true
+          description: Teks di bawah dropdown saat kategori dipilih; null bila kosong
+        helpUrl:
+          type: string
+          nullable: true
+          example: /permintaan/penawaran
+          description: Path situs (diawali satu /) atau alamat http(s)
+        helpLinkLabel:
+          allOf:
+          - $ref: '#/components/schemas/I18n'
+          nullable: true
+        isDefault:
+          type: boolean
+    ContactCategory:
+      type: object
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+        name:
+          $ref: '#/components/schemas/I18n'
+        helpText:
+          $ref: '#/components/schemas/I18n'
+        helpUrl:
+          type: string
+          nullable: true
+        helpLinkLabel:
+          $ref: '#/components/schemas/I18n'
+        emails:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: email
+          description: Penerima email pesan baru di kategori ini (huruf kecil, tanpa ganda). Kosong = email ke akun admin yang boleh membuka kategori.
+        admins:
+          type: array
+          description: Akun yang boleh membuka kategori. Kosong = semua admin aktif bermodul messages. Terisi = hanya akun ini (tetap wajib modul
+            messages) dan super admin.
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              email:
+                type: string
+              eligible:
+                type: boolean
+                description: false = akun terhapus, tidak aktif, atau tanpa modul messages; tetap tercatat (pembatasan tidak terbuka sendiri)
+                  tetapi tidak bisa membuka
+        isActive:
+          type: boolean
+          description: false = tidak tampil di formulir publik; pesan lamanya tetap ada
+        isDefault:
+          type: boolean
+          description: 'Kategori bawaan ("Lainnya"): tujuan pesan tanpa kategori, tidak bisa dihapus atau dinonaktifkan'
+        sortOrder:
+          type: integer
+        messageCount:
+          type: integer
+          nullable: true
+    ContactCategoryInput:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          $ref: '#/components/schemas/I18n'
+        emails:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: email
+            maxLength: 190
+          description: 'Dirapikan dulu (trim, huruf kecil, ganda digabung), lalu dicek: tiap alamat valid, paling banyak 10'
+        adminIds:
+          type: array
+          items:
+            type: integer
+          description: id akun berperan admin atau super_admin
+        isActive:
+          type: boolean
+        sortOrder:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          description: Kosong saat membuat = di urutan terakhir
+        helpText:
+          $ref: '#/components/schemas/I18n'
+        helpUrl:
+          type: string
+          nullable: true
+          maxLength: 300
+          description: Path situs (diawali satu /) atau http(s); selain itu 422
+        helpLinkLabel:
+          $ref: '#/components/schemas/I18n'
+    ContactCategoryOption:
+      type: object
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+        name:
+          $ref: '#/components/schemas/I18n'
+        isActive:
+          type: boolean
+        isDefault:
+          type: boolean
+        canOpen:
+          type: boolean
     UserNotification:
       type: object
       properties:

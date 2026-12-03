@@ -78,6 +78,20 @@ return [
 
     'mail' => [
         'greeting' => 'Halo :name,',
+        // Email admin ke alamat tim (bukan akun admin): sapaan tanpa nama.
+        'greeting_plain' => 'Halo,',
+        'registered_admin' => [
+            'subject' => 'Pendaftaran customer baru: :name',
+            'intro' => 'Ada customer baru yang mendaftar di toko online dan menunggu persetujuan.',
+            'note' => 'Akun baru bisa dipakai memesan setelah disetujui di halaman Customer.',
+            'button' => 'Buka halaman Customer',
+            'label' => [
+                'name' => 'Nama',
+                'company' => 'Perusahaan',
+                'phone' => 'Telepon',
+                'country' => 'Negara',
+            ],
+        ],
         'regards' => 'Salam hangat,',
         'team' => 'Tim PT Industri Karet Nusantara',
         'footer' => 'Email ini dikirim otomatis oleh sistem PT Industri Karet Nusantara. Mohon tidak membalas email ini.',

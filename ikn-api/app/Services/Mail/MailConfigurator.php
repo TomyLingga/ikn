@@ -14,6 +14,11 @@ use Throwable;
  *
  * mode: server = biarkan MAIL_* dari .env; smtp = timpa mailer smtp + alamat pengirim; off = mailer "array"
  * (email tidak dikirim, notifikasi dalam aplikasi tetap jalan). DB belum siap (migrasi awal) → server.
+ *
+ * redirect_to (ASUMSI A-116): bila terisi, config `mail.redirect_to` diisi alamat itu dan redirectMessage() (listener
+ * MessageSending) mengganti penerima setiap email (customer maupun admin) dengan alamat tersebut, membuang cc/bcc,
+ * dan menulis penerima aslinya di judul. Berlaku di semua mode, juga untuk email antrean (Queue::before memanggil
+ * refresh()) dan tombol email uji. Grup mail hanya boleh diubah super admin (SettingsService::update).
  */
 class MailConfigurator
 {
@@ -21,7 +26,7 @@ class MailConfigurator
     public const MODE_SMTP = 'smtp';
     public const MODE_OFF = 'off';
 
-    public const KEYS = ['mode', 'host', 'port', 'encryption', 'username', 'password', 'from_address', 'from_name'];
+    public const KEYS = ['mode', 'host', 'port', 'encryption', 'username', 'password', 'from_address', 'from_name', 'redirect_to'];
 
     /** Snapshot config .env sebelum ditimpa, untuk kembali ke mode server dalam proses yang sama (worker). */
     private ?array $original = null;
@@ -39,6 +44,7 @@ class MailConfigurator
         }
         $out['mode'] = in_array($out['mode'], SettingsService::MAIL_MODES, true) ? $out['mode'] : self::MODE_SERVER;
         $out['port'] = (int) ($out['port'] ?: 465);
+        $out['redirect_to'] = self::cleanRedirect($out['redirect_to']);
 
         return $out;
     }
@@ -53,6 +59,7 @@ class MailConfigurator
             'default' => config('mail.default'),
             'smtp' => (array) config('mail.mailers.smtp'),
             'from' => (array) config('mail.from'),
+            'to' => config('mail.to'),
         ];
 
         try {
@@ -65,6 +72,12 @@ class MailConfigurator
 
         if ($override) {
             foreach (self::KEYS as $key) {
+                // redirect_to yang dikosongkan di form tiba sebagai null (ConvertEmptyStringsToNull): itu berarti
+                // "tanpa pengalihan", bukan "pakai yang tersimpan".
+                if ($key === 'redirect_to' && array_key_exists($key, $override) && $override[$key] === null) {
+                    $mail[$key] = '';
+                    continue;
+                }
                 if (! array_key_exists($key, $override) || $override[$key] === null) {
                     continue;
                 }
@@ -74,6 +87,7 @@ class MailConfigurator
                 $mail[$key] = $key === 'port' ? (int) $override[$key] : (string) $override[$key];
             }
             $mail['mode'] = in_array($mail['mode'], SettingsService::MAIL_MODES, true) ? $mail['mode'] : self::MODE_SERVER;
+            $mail['redirect_to'] = self::cleanRedirect($mail['redirect_to']);
         }
 
         // Kembalikan dulu nilai .env agar mode server/off tidak mewarisi SMTP yang pernah diterapkan.
@@ -81,6 +95,9 @@ class MailConfigurator
             'mail.default' => $this->original['default'],
             'mail.mailers.smtp' => $this->original['smtp'],
             'mail.from' => $this->original['from'],
+            'mail.to' => $this->original['to'],
+            // Pengalihan uji: dibaca redirectMessage() tepat sebelum tiap email dikirim (listener MessageSending).
+            'mail.redirect_to' => $mail['redirect_to'] !== '' ? $mail['redirect_to'] : null,
         ]);
 
         if ($mail['mode'] === self::MODE_OFF) {
@@ -108,15 +125,63 @@ class MailConfigurator
         return $mail['mode'];
     }
 
-    /** apply() + buang mailer yang sudah dibangun agar transport berikutnya memakai config baru. */
+    /**
+     * apply() + buang mailer yang sudah dibangun agar transport berikutnya memakai config baru.
+     *
+     * Dengan $override, `mail.manager` dibangun lebih dulu: hook `resolving('mail.manager')` di AppServiceProvider
+     * memanggil apply() tanpa override, sehingga bila manager baru dibangun sesudah override diterapkan (email uji
+     * pada request yang belum pernah mengirim email), isian form tertimpa pengaturan tersimpan.
+     */
     public function refresh(?array $override = null): string
     {
+        if ($override !== null) {
+            $this->app->make('mail.manager');
+        }
         $mode = $this->apply($override);
         if ($this->app->resolved('mail.manager')) {
             $this->app->make('mail.manager')->forgetMailers();
         }
 
         return $mode;
+    }
+
+    /** Alamat pengalihan uji yang sedang berlaku di config (null = email dikirim ke penerima aslinya). */
+    public function redirectTarget(): ?string
+    {
+        $address = config('mail.redirect_to');
+
+        return is_string($address) && $address !== '' ? $address : null;
+    }
+
+    /**
+     * Pengalihan uji pada satu email yang akan dikirim (dipanggil listener MessageSending di AppServiceProvider):
+     * penerima diganti alamat pengalihan, cc/bcc dibuang, dan penerima aslinya ditulis di judul serta header
+     * `X-Original-To` supaya penguji tahu email itu sebenarnya untuk siapa.
+     */
+    public function redirectMessage(\Swift_Message $message): void
+    {
+        $target = $this->redirectTarget();
+        if ($target === null) {
+            return;
+        }
+
+        $original = array_keys((array) $message->getTo());
+        $message->setTo($target);
+        $message->setCc([]);
+        $message->setBcc([]);
+
+        if ($original !== [] && $original !== [$target]) {
+            $list = implode(', ', $original);
+            $message->setSubject('[Uji, untuk: '.$list.'] '.$message->getSubject());
+            $message->getHeaders()->addTextHeader('X-Original-To', $list);
+        }
+    }
+
+    private static function cleanRedirect($value): string
+    {
+        $value = is_scalar($value) ? strtolower(trim((string) $value)) : '';
+
+        return $value !== '' && filter_var($value, FILTER_VALIDATE_EMAIL) !== false ? $value : '';
     }
 
     /** Ringkasan untuk respons/log: tanpa password. */
@@ -129,6 +194,7 @@ class MailConfigurator
             'mailer' => (string) config('mail.default'),
             'host' => $mode === self::MODE_SMTP ? (string) config('mail.mailers.smtp.host') : (string) ($mail['smtp']['host'] ?? config('mail.mailers.smtp.host')),
             'from' => (string) config('mail.from.address'),
+            'redirectTo' => $this->redirectTarget(),
         ];
     }
 }

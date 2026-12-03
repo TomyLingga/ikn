@@ -11,9 +11,10 @@ class PaymentReceived extends OrderMailable
 {
     public Payment $payment;
 
-    public User $admin;
+    /** Akun admin penerima; null = alamat polos dari pengaturan penerima (sapaan netral, bahasa id). */
+    public ?User $admin;
 
-    public function __construct(Order $order, Payment $payment, User $admin)
+    public function __construct(Order $order, Payment $payment, ?User $admin = null)
     {
         parent::__construct($order, 'id');
         $this->payment = $payment;

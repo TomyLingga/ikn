@@ -41,6 +41,7 @@ Route::prefix('content')->group(function () {
     Route::get('certificates', [PublicSite\ContentController::class, 'certificates']);
     Route::get('brochures', [PublicSite\ContentController::class, 'brochures']);
     Route::get('customer-logos', [PublicSite\ContentController::class, 'customerLogos']);
+    Route::get('contact-categories', [PublicSite\ContentController::class, 'contactCategories']);
 });
 
 // ---- Batas unggahan efektif (config dibatasi batas PHP); FE mengecek ukuran berkas sebelum mengirim ----
@@ -86,6 +87,9 @@ Route::prefix('admin')
             Route::put('site-settings', [Admin\SettingController::class, 'update']);
             Route::post('site-settings/mail-test', [Admin\SettingController::class, 'testMail']);
             Route::post('site-settings/maps-test', [Admin\SettingController::class, 'testMaps']);
+            // Kategori pesan kontak (ASUMSI A-114): nama, email penerima, akun yang boleh membuka.
+            Route::get('contact-categories/admin-options', [Admin\ContactCategoryController::class, 'adminOptions']);
+            Route::apiResource('contact-categories', Admin\ContactCategoryController::class)->except('show')->parameters(['contact-categories' => 'contactCategory']);
         });
 
         Route::middleware('module:users')->group(function () {
@@ -115,6 +119,8 @@ Route::prefix('admin')
 
         Route::middleware('module:messages')->group(function () {
             Route::get('contact-messages', [Admin\ContactMessageController::class, 'index']);
+            // Kategori untuk filter dan pilihan pindah kategori (penanda canOpen per akun).
+            Route::get('contact-messages/categories', [Admin\ContactMessageController::class, 'categories']);
             Route::put('contact-messages/{contactMessage}/read', [Admin\ContactMessageController::class, 'markRead']);
         });
 

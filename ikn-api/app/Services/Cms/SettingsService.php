@@ -2,9 +2,11 @@
 
 namespace App\Services\Cms;
 
+use App\Exceptions\ApiException;
 use App\Models\Media;
 use App\Models\Setting;
 use App\Services\Geo\MapConfigService;
+use App\Support\EmailList;
 use App\Support\I18n;
 use App\Support\MediaFrame;
 use App\Support\TileUrlTemplate;
@@ -19,7 +21,8 @@ use Illuminate\Validation\ValidationException;
  * GET mengembalikan bentuk bersarang { company: { name: ... } }.
  *
  * Tipe: text (max opsional), i18n, media, json, color, whatsapp_contacts, media_slides, bool, int (min/max),
- * enum (options), email, tile_url (templat tile XYZ https, lihat App\Support\TileUrlTemplate),
+ * enum (options), email, email_list (daftar alamat: trim, huruf kecil, tanpa ganda, maks. EmailList::MAX),
+ * tile_url (templat tile XYZ https, lihat App\Support\TileUrlTemplate),
  * secret (dienkripsi di DB, output selalu SECRET_MASK bila terisi; kirim balik mask = tidak mengubah).
  */
 class SettingsService
@@ -86,6 +89,17 @@ class SettingsService
         'mail.password' => ['type' => 'secret', 'public' => false, 'default' => ''],
         'mail.from_address' => ['type' => 'email', 'public' => false, 'default' => ''],
         'mail.from_name' => ['type' => 'text', 'public' => false, 'default' => 'PT Industri Karet Nusantara'],
+        // Pengalihan uji (ASUMSI A-116): bila terisi, SEMUA email keluar (customer dan admin) hanya dikirim ke alamat
+        // ini, cc/bcc dibuang. Untuk server demo ber-SMTP nyata agar akun demo tidak ikut dikirimi. Kosong = normal.
+        'mail.redirect_to' => ['type' => 'email', 'public' => false, 'default' => ''],
+        // Penerima email notifikasi admin per jenis (ASUMSI A-115), privat. Daftar terisi = email hanya ke alamat itu;
+        // kosong = ke akun admin aktif bermodul terkait. Dibaca hanya lewat App\Services\Notification\AdminMailRecipients.
+        'notify.wbs' => ['type' => 'email_list', 'public' => false, 'default' => []],
+        'notify.quote_requests' => ['type' => 'email_list', 'public' => false, 'default' => []],
+        'notify.sample_requests' => ['type' => 'email_list', 'public' => false, 'default' => []],
+        'notify.orders' => ['type' => 'email_list', 'public' => false, 'default' => []],
+        'notify.payments' => ['type' => 'email_list', 'public' => false, 'default' => []],
+        'notify.customers' => ['type' => 'email_list', 'public' => false, 'default' => []],
         // Penyedia tile untuk semua peta (ASUMSI A-98), privat: publik hanya melihat hasil jadinya lewat
         // GET /geo/map-config (App\Services\Geo\MapConfigService). default = OSM + Esri tanpa key;
         // google = Map Tiles API (key wajib); custom = templat XYZ (minimal satu URL, yang kosong memakai bawaan).
@@ -156,8 +170,12 @@ class SettingsService
     /**
      * Terima bentuk bersarang atau datar; hanya kunci di skema yang disimpan.
      * Semua nilai dibersihkan dulu; bila ada yang tidak valid, tidak ada yang ditulis.
+     *
+     * $superAdmin false = pelaku admin biasa bermodul settings: grup `mail` (server SMTP, alamat pengirim, pengalihan
+     * uji) hanya boleh dikirim tanpa perubahan. Siapa pun yang bisa mengubahnya bisa membelokkan email reset kata
+     * sandi akun lain ke kotak masuknya sendiri, jadi perubahan grup itu khusus super admin (403).
      */
-    public function update(array $input): array
+    public function update(array $input, bool $superAdmin = true): array
     {
         $flat = Arr::dot($input);
         $errors = [];
@@ -180,6 +198,18 @@ class SettingsService
             }
 
             $pending[$key] = $clean;
+        }
+
+        if (! $superAdmin) {
+            foreach ($pending as $key => $clean) {
+                if (! str_starts_with($key, 'mail.')) {
+                    continue;
+                }
+                $current = self::SCHEMA[$key]['type'] === 'secret' ? $this->secret($key) : $this->get($key);
+                if ((string) $clean !== (string) $current) {
+                    throw new ApiException(403, 'FORBIDDEN', __('api.mail_settings_super_admin_only'));
+                }
+            }
         }
 
         $errors += $this->validateMailGroup($pending);
@@ -293,6 +323,21 @@ class SettingsService
                 }
 
                 return [strtolower($value), null];
+            case 'email_list':
+                $shapeOk = $value === null || is_string($value)
+                    || (is_array($value) && ! array_filter($value, fn ($entry) => $entry !== null && ! is_scalar($entry)));
+                if (! $shapeOk) {
+                    return [null, __('validation.array', ['attribute' => $key])];
+                }
+                $list = EmailList::tidy($value);
+                if (($invalid = EmailList::firstInvalid($list)) !== null) {
+                    return [null, __('validation.email', ['attribute' => $key.' ('.$invalid.')'])];
+                }
+                if (count($list) > EmailList::MAX) {
+                    return [null, __('validation.max.array', ['attribute' => $key, 'max' => EmailList::MAX])];
+                }
+
+                return [$list, null];
             case 'bool':
                 return [filter_var($value, FILTER_VALIDATE_BOOLEAN), null];
             case 'int':
@@ -444,6 +489,9 @@ class SettingsService
             return array_values(array_filter(array_map(fn ($row) => isset($media[$row['mediaId'] ?? 0])
                 ? ['media' => $media[$row['mediaId']]->toSummary(), 'caption' => I18n::normalize($row['caption'] ?? null), 'frame' => $row['frame'] ?? null]
                 : null, $value)));
+        }
+        if ($type === 'email_list') {
+            return is_array($value) ? array_values(array_filter($value, 'is_string')) : [];
         }
         if ($type === 'whatsapp_contacts') {
             return is_array($value) ? array_values(array_map(fn ($row) => ['label' => (string) ($row['label'] ?? ''), 'number' => (string) ($row['number'] ?? '')], $value)) : [];

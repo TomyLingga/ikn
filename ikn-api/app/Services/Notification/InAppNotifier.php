@@ -88,6 +88,26 @@ class InAppNotifier
         return $written;
     }
 
+    /**
+     * Notifikasi lonceng untuk daftar akun tertentu (mis. admin yang boleh membuka satu kategori pesan kontak,
+     * ASUMSI A-114). $except = id akun yang dilewati (pelaku aksi).
+     *
+     * @param  iterable<User>  $users
+     * @return int jumlah baris yang ditulis
+     */
+    public function users(iterable $users, string $type, array $params = [], ?string $url = null, array $data = [], ?int $except = null): int
+    {
+        $written = 0;
+        foreach ($users as $user) {
+            if ($except !== null && (int) $user->id === $except) {
+                continue;
+            }
+            $written += $this->notify($user, $type, $params, $url, $data) ? 1 : 0;
+        }
+
+        return $written;
+    }
+
     public function unreadCount(User $user): int
     {
         return UserNotification::where('user_id', $user->id)->unread()->count();

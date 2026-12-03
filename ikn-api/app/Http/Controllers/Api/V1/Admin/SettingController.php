@@ -23,7 +23,8 @@ class SettingController extends ApiController
 
     public function update(Request $request, SettingsService $settings)
     {
-        $all = $settings->update($request->all());
+        // Grup mail (SMTP, pengirim, pengalihan uji) hanya boleh diubah super admin; lihat SettingsService::update.
+        $all = $settings->update($request->all(), (bool) $request->user()?->isSuperAdmin());
 
         return $this->data($all, 200, ['message' => __('api.settings_saved')]);
     }
@@ -31,6 +32,8 @@ class SettingController extends ApiController
     /**
      * Kirim email uji (sinkron) memakai pengaturan di form (`mail`, belum disimpan) atau yang tersimpan.
      * Gagal transport → 422 MAIL_TEST_FAILED dengan alasan dari server SMTP; mode off → 422 MAIL_DISABLED.
+     * Pengalihan uji aktif (mail.redirect_to, ASUMSI A-116): email mendarat di alamat pengalihan; respons menyebut
+     * `to` = alamat yang benar-benar dikirimi, `requestedTo` = isian form, `redirected` = true.
      */
     public function testMail(MailTestRequest $request, MailConfigurator $configurator)
     {
@@ -54,7 +57,12 @@ class SettingController extends ApiController
             $configurator->refresh(); // kembali ke pengaturan tersimpan
         }
 
-        return $this->data($info + ['to' => $to], 200, ['message' => __('api.mail_test_sent', ['to' => $to])]);
+        $redirect = $info['redirectTo'] ?? null;
+        $actual = $redirect ?: $to;
+
+        return $this->data($info + ['to' => $actual, 'requestedTo' => $to, 'redirected' => (bool) $redirect], 200, [
+            'message' => $redirect ? __('api.mail_test_redirected', ['to' => $actual, 'requested' => $to]) : __('api.mail_test_sent', ['to' => $to]),
+        ]);
     }
 
     /**

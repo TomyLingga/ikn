@@ -1,0 +1,96 @@
+/* Isian daftar email berbentuk chip (components/admin/EmailListInput). Dipakai di halaman admin dan di dalam modal
+   admin (portal ke body), jadi hanya memakai token global dan token admin dengan cadangan. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--adm-ctl, 40px);
+  padding: 5px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--adm-r, 8px);
+  background: var(--surface);
+  cursor: text;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.box:focus-within {
+  border-color: var(--adm-primary, var(--primary));
+  box-shadow: 0 0 0 3px var(--adm-ring, color-mix(in srgb, var(--primary) 18%, transparent));
+}
+
+.invalid {
+  border-color: var(--red);
+}
+
+.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 5%, var(--surface));
+  color: var(--ink);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.address {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.chip button:hover:not(:disabled),
+.chip button:focus-visible {
+  background: var(--red-tint, color-mix(in srgb, var(--red) 14%, transparent));
+  color: var(--red);
+}
+
+/* Kotak ketik di dalam bingkai: lapisan form admin menata semua input, jadi direset kuat. */
+.box .input {
+  flex: 1 1 180px;
+  min-width: 0;
+  width: auto !important;
+  height: 28px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 2px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+}

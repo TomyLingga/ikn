@@ -35,6 +35,7 @@ use App\Models\OrderTrackingUpdate;
 use App\Models\Payment;
 use App\Models\User;
 use App\Services\Auth\ModuleAccess;
+use App\Services\Notification\AdminMailRecipients;
 use App\Services\Notification\InAppNotifier;
 use App\Support\Money;
 use Illuminate\Mail\Mailable;
@@ -46,30 +47,31 @@ use Throwable;
 /**
  * Satu titik semua notifikasi order: email + notifikasi dalam aplikasi untuk customer (ASUMSI A-26, A-71).
  * Kejadian yang perlu ditindak atau diketahui admin juga masuk lonceng panel admin (toAdmins, kunci "admin.*").
+ * Email untuk admin hanya lewat mailAdmins(): penerimanya ditentukan AdminMailRecipients (jenis orders/payments, ASUMSI A-115).
  * Semua Mailable ShouldQueue: dengan QUEUE_CONNECTION=database baris job ikut transaksi pemanggil;
  * dengan sync (dev/test) email dirender langsung. Kegagalan kirim tidak menggagalkan transisi order.
  */
 class OrderNotifier
 {
-    public function __construct(private ModuleAccess $access, private CommerceSettings $settings, private InAppNotifier $inApp)
-    {
+    public function __construct(
+        private ModuleAccess $access,
+        private CommerceSettings $settings,
+        private InAppNotifier $inApp,
+        private AdminMailRecipients $adminMail,
+    ) {
     }
 
     public function orderPlaced(Order $order): void
     {
         $this->toCustomer($order, new OrderPlaced($order));
         $this->inApp->order($order, 'order.placed');
-        foreach ($this->admins('orders') as $admin) {
-            $this->toUser($admin, new OrderPlacedAdmin($order, $admin));
-        }
+        $this->mailAdmins(AdminMailRecipients::TYPE_ORDERS, fn (?User $admin) => new OrderPlacedAdmin($order, $admin));
         $this->toAdmins($order, 'order_placed', ['total' => Money::format($order->grandTotalInt(), $order->currencyCode())]);
     }
 
     public function paymentReceived(Order $order, Payment $payment): void
     {
-        foreach ($this->admins('payments') as $admin) {
-            $this->toUser($admin, new PaymentReceived($order, $payment, $admin));
-        }
+        $this->mailAdmins(AdminMailRecipients::TYPE_PAYMENTS, fn (?User $admin) => new PaymentReceived($order, $payment, $admin));
         // Lonceng admin hanya untuk bukti transfer yang harus diverifikasi; pembayaran gateway lunas tanpa tindakan admin.
         if ($payment->isManual()) {
             // Order bertermin (ASUMSI A-97): sebut termin mana yang dibayar.
@@ -267,9 +269,7 @@ class OrderNotifier
     {
         $this->toCustomer($order, new FreightRequested($order));
         $this->inApp->order($order, 'order.freight_requested', ['port' => $this->portName($order)]);
-        foreach ($this->admins('orders') as $admin) {
-            $this->toUser($admin, new FreightRequestedAdmin($order, $admin));
-        }
+        $this->mailAdmins(AdminMailRecipients::TYPE_ORDERS, fn (?User $admin) => new FreightRequestedAdmin($order, $admin));
         $this->toAdmins($order, 'freight_requested', ['port' => $this->portName($order)]);
     }
 
@@ -286,9 +286,7 @@ class OrderNotifier
     /** Customer mengajukan harga balasan: hanya admin yang perlu tahu (email + lonceng admin). */
     public function freightCountered(Order $order, OrderFreightQuote $quote): void
     {
-        foreach ($this->admins('orders') as $admin) {
-            $this->toUser($admin, new FreightCounteredAdmin($order, $quote, $admin));
-        }
+        $this->mailAdmins(AdminMailRecipients::TYPE_ORDERS, fn (?User $admin) => new FreightCounteredAdmin($order, $quote, $admin));
         $this->toAdmins($order, 'freight_countered', ['total' => Money::format($quote->totalMinor(), $order->currencyCode())]);
     }
 
@@ -297,9 +295,7 @@ class OrderNotifier
     {
         $this->toCustomer($order, new FreightAccepted($order, $quote));
         $this->inApp->order($order, 'order.freight_accepted', ['total' => Money::format($order->shippingTotalInt(), $order->currencyCode())]);
-        foreach ($this->admins('orders') as $admin) {
-            $this->toUser($admin, new FreightAcceptedAdmin($order, $quote, $admin, $acceptedBy));
-        }
+        $this->mailAdmins(AdminMailRecipients::TYPE_ORDERS, fn (?User $admin) => new FreightAcceptedAdmin($order, $quote, $admin, $acceptedBy));
         // Lonceng admin hanya bila customer yang menyetujui; admin yang menerima harga balasan sudah tahu.
         if ($acceptedBy === OrderFreightQuote::BY_CUSTOMER) {
             $this->toAdmins($order, 'freight_accepted', ['total' => Money::format($order->shippingTotalInt(), $order->currencyCode())]);
@@ -310,9 +306,7 @@ class OrderNotifier
     public function freightQuoteExpired(Order $order, OrderFreightQuote $quote): void
     {
         $this->inApp->order($order, 'order.freight_expired', ['round' => (int) $quote->round]);
-        foreach ($this->admins('orders') as $admin) {
-            $this->toUser($admin, new FreightQuoteExpiredAdmin($order, $quote, $admin));
-        }
+        $this->mailAdmins(AdminMailRecipients::TYPE_ORDERS, fn (?User $admin) => new FreightQuoteExpiredAdmin($order, $quote, $admin));
         $this->toAdmins($order, 'freight_expired', ['round' => (int) $quote->round]);
     }
 
@@ -352,9 +346,14 @@ class OrderNotifier
         $this->send([['email' => $email, 'name' => $order->customerName()]], $mail);
     }
 
-    private function toUser(User $user, Mailable $mail): void
+    /**
+     * Email untuk admin: satu pesan per penerima jenis $type (AdminMailRecipients, ASUMSI A-115).
+     *
+     * @param  callable(?User): Mailable  $make
+     */
+    private function mailAdmins(string $type, callable $make): void
     {
-        $this->send($user, $mail);
+        $this->adminMail->deliver($this->adminMail->forType($type), $make, 'order');
     }
 
     /** @param  mixed  $recipients */

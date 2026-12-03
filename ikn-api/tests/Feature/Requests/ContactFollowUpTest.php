@@ -3,6 +3,7 @@
 namespace Tests\Feature\Requests;
 
 use App\Mail\Requests\ContactMessageAdmin;
+use App\Models\ContactCategory;
 use App\Models\ContactMessage;
 use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,7 +30,7 @@ class ContactFollowUpTest extends TestCase
         $inbox = $this->adminWith(['messages']);
         $sales = $this->adminWith(['orders']);
 
-        $this->postJson('/api/v1/contact', ['name' => 'Maria', 'email' => 'maria@contoh.com', 'subject' => 'Distributor', 'message' => 'Halo'])
+        $this->postJson('/api/v1/contact', ['name' => 'Maria', 'email' => 'maria@contoh.com', 'subject' => 'Distributor', 'message' => 'Halo', 'categoryId' => ContactCategory::fallback()->id])
             ->assertCreated();
 
         Mail::assertQueued(ContactMessageAdmin::class, fn ($mail) => $mail->hasTo($inbox->email));

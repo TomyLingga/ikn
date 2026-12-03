@@ -402,7 +402,7 @@ paths:
     get:
       tags: [admin-messages]
       security: [{ cookieAuth: [] }]
-      summary: Detail pesan kontak (tautan ?open= dari lonceng/email admin); modul messages
+      summary: 'Detail pesan kontak (tautan ?open= dari lonceng/email admin); modul messages. Pesan di kategori yang tidak boleh dibuka akun ini = 404 (ASUMSI A-114).'
       parameters: [{ name: contactMessage, in: path, required: true, schema: { type: integer } }]
       responses:
         '200': { description: '{ data: ContactMessage }' }
@@ -411,15 +411,16 @@ paths:
     put:
       tags: [admin-messages]
       security: [{ cookieAuth: [] }]
-      summary: Ubah status tindak lanjut pesan kontak (new|in_progress|done) + catatan internal; juga menandai dibaca
+      summary: 'Ubah status tindak lanjut pesan kontak (new|in_progress|done) + catatan internal; juga menandai dibaca. Dengan categoryId berbeda dari kategori pesan, pesan dipindahkan (ASUMSI A-114): tujuan harus kategori aktif (boleh kategori yang tidak bisa dibuka akun ini), pesan kembali belum dibaca, admin yang boleh membuka kategori tujuan mendapat lonceng admin.contact_message_moved (pelaku dilewati) dan penerima email kategori tujuan mendapat email.'
       parameters: [{ name: contactMessage, in: path, required: true, schema: { type: integer } }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [status], properties: { status: { type: string, enum: [new, in_progress, done] }, note: { type: string, nullable: true, maxLength: 2000 } } }
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [new, in_progress, done] }, note: { type: string, nullable: true, maxLength: 2000 }, categoryId: { type: integer, nullable: true, description: 'Kategori tujuan; kosong atau sama dengan kategori saat ini = tidak pindah' } } }
       responses:
-        '200': { description: '{ data: ContactMessage }' }
+        '200': { description: '{ data: ContactMessage + { moved: boolean, canOpen: boolean } }; canOpen false = pesan sudah di kategori yang tidak bisa dibuka akun ini (permintaan berikutnya 404)' }
+        '404': { description: 'Pesan tidak ada, atau berada di kategori yang tidak boleh dibuka akun ini' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
 components:

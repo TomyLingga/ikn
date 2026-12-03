@@ -10,10 +10,11 @@ use App\Services\Requests\RequestNotifier;
 // Ke admin bermodul orders saat permintaan RFQ/sampel baru masuk. Bahasa admin: id.
 class RequestSubmittedAdmin extends RequestMailable
 {
-    public User $admin;
+    /** Akun admin penerima; null = alamat polos dari pengaturan penerima (sapaan netral, bahasa id). */
+    public ?User $admin;
 
     /** @param  QuoteRequest|SampleRequest  $request */
-    public function __construct($request, User $admin)
+    public function __construct($request, ?User $admin = null)
     {
         parent::__construct($request, 'id');
         $this->admin = $admin;
