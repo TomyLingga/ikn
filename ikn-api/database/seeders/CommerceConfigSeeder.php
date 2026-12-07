@@ -21,10 +21,14 @@ class CommerceConfigSeeder extends Seeder
 {
     public function run(MediaService $media, CommerceSettings $settings): void
     {
-        $this->bankAccounts();
-        $this->fees();
-        $this->shipping();
-        $this->vouchers();
+        // Rekening, biaya, tarif ongkir, dan voucher di seeder ini adalah contoh: di produksi (SEED_DEMO=false)
+        // tidak dibuat, supaya pelanggan tidak pernah melihat rekening atau biaya yang bukan milik perusahaan.
+        if (config('ikn.seed.demo')) {
+            $this->bankAccounts();
+            $this->fees();
+            $this->shipping();
+            $this->vouchers();
+        }
         $this->paymentMethods($media);
         $settings->seedDefaults();
     }

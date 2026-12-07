@@ -189,5 +189,8 @@ return [
     'seed' => [
         'super_admin_email' => env('SEED_SUPER_ADMIN_EMAIL', 'superadmin@ptikn.com'),
         'super_admin_password' => env('SEED_SUPER_ADMIN_PASSWORD', 'password'),
+        // false (server produksi): seeder hanya mengisi data dasar: satu super admin, konten situs, katalog, tabel
+        // acuan. Tanpa akun contoh, pesanan, stok awal, ulasan, voucher, rekening bank, biaya, dan tarif ongkir contoh.
+        'demo' => (bool) env('SEED_DEMO', true),
     ],
 ];

@@ -25,6 +25,11 @@ class UserSeeder extends Seeder
             ]
         );
 
+        // Produksi (SEED_DEMO=false): hanya super admin di atas; akun admin dan customer contoh tidak dibuat.
+        if (! config('ikn.seed.demo')) {
+            return;
+        }
+
         // Admin konten demo: hanya modul company profile.
         User::firstOrCreate(
             ['email' => 'konten@ptikn.com'],

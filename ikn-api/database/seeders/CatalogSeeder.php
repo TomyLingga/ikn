@@ -73,7 +73,9 @@ class CatalogSeeder extends Seeder
     {
         $categories = $this->categories();
         $this->products($categories, $media, $ledger);
-        $this->reviews();
+        if (config('ikn.seed.demo')) {
+            $this->reviews(); // ulasan contoh butuh customer contoh
+        }
     }
 
     /** @return array<string, Category> slug → kategori */
@@ -129,7 +131,8 @@ class CatalogSeeder extends Seeder
                 }
             }
 
-            if ($stock > 0 && $product->isFixedPrice() && ! $product->stockMovements()->exists()) {
+            // Saldo stok awal hanya data contoh: di produksi admin mencatat stok sebenarnya lewat panel Stok.
+            if (config('ikn.seed.demo') && $stock > 0 && $product->isFixedPrice() && ! $product->stockMovements()->exists()) {
                 $ledger->in($product, $stock, 'Saldo awal (seeder)');
             }
         }
