@@ -924,7 +924,7 @@
 .contact-block:last-child { border-bottom: 0; }
 
 .contact-loc { display: flex; gap: 16px; }
-.contact-loc .index { flex-shrink: 0; padding-top: 3px; }
+.contact-loc .index { flex-shrink: 0; padding-top: 3px; color: var(--tm-accent-ink); }
 .contact-loc h3 { font-size: 1.05rem; margin-bottom: 6px; }
 .contact-loc-addr { font-size: 0.95rem; margin-bottom: 10px; }
 

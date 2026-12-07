@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useBackdropClose } from '@/lib/backdrop-close';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import Icon from '@/components/Icon';
@@ -229,6 +230,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const helpBackdrop = useBackdropClose(() => setHelpModalOpen(false));
   const [helpGuideData, setHelpGuideData] = useState<HelpGuide | null>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const { admin, ready, logoutAdmin } = useAuth();
@@ -704,7 +706,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       </div>
 
       {helpModalOpen && (
-        <div className="admin-modal-backdrop" onClick={() => setHelpModalOpen(false)}>
+        <div className="admin-modal-backdrop" {...helpBackdrop}>
           <div className="admin-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
             <div className="admin-modal-head">
               <h2>{helpGuideData?.title || (lang === 'en' ? 'Help & user manual' : 'Petunjuk penggunaan aplikasi')}</h2>

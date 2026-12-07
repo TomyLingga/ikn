@@ -90,3 +90,7 @@ html[data-theme='dark'] :is(.admin-app, .admin-modal-backdrop) .btn-solid:hover:
   background: color-mix(in srgb, var(--tm-accent) 88%, #ffffff);
   color: var(--on-accent);
 }
+
+/* Lencana angka berlatar merah di mode gelap: merah mode gelap lebih terang, jadi angkanya dibuat gelap agar terbaca
+   (putih di atasnya hanya 3,2:1). */
+html[data-theme='dark'] :is(.admin-tab-badge, [class*='NotificationBell_badge']){ color: var(--td-deep); }

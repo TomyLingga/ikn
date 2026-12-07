@@ -433,6 +433,8 @@ export interface CartItem {
   categoryId?: number;
   /** Pabrik asal efektif saat ditambahkan (A-90); dipakai mengelompokkan keranjang bila order dua pabrik tidak diizinkan. */
   factory?: FactoryBrief | null;
+  /** Stok tersedia (stock − reserved) saat terakhir dimuat; null = dibuat sesuai pesanan (tanpa batas). Jumlah di keranjang tidak boleh melebihinya. */
+  maxQty?: number | null;
 }
 
 // ---- Quote (POST /cart/quote, bentuk BE-2) ----

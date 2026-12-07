@@ -60,6 +60,7 @@ html :is(body, .cust-app) button.link.address-remove {
   color: var(--red);
 }
 html :is(body, .cust-app) button.link.address-remove:hover:not(:disabled) { border-color: var(--red); background: var(--red); color: #fff; }
+html[data-theme='dark'] :is(body, .cust-app) button.link.address-remove:hover:not(:disabled) { color: var(--td-deep); }
 
 /* Baris tinjauan checkout: isi di kiri, tombol "ubah" tidak menempel di teks. */
 html .co-review dd .link { margin-left: 10px; font-size: 0.78rem; }

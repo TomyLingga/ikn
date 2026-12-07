@@ -377,7 +377,7 @@
 }
 
 .admin-form-row-3 {
-  grid-template-columns: 1.1fr 1fr 0.7fr;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.7fr);
 }
 
 .admin-form input:disabled {
@@ -572,10 +572,15 @@
   border-color: var(--green);
 }
 
+/* minmax(0, 1fr): kolom boleh lebih sempit dari isi terlebarnya, jadi baris tidak melebar keluar modal. */
 .admin-form-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
+}
+
+.admin-form-row > * {
+  min-width: 0;
 }
 
 /* ---------- Admin login ---------- */
@@ -3587,6 +3592,9 @@ div.media-thumb {
 
 .admin-app .admin-tab-row::-webkit-scrollbar,
 .admin-app .admin-folder-tabs::-webkit-scrollbar { display: none; }
+/* Tab yang banyak (mis. status Permintaan Penawaran) digeser di dalam deretnya sendiri, tidak melebarkan halaman. */
+.admin-app .admin-folder-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.admin-app .admin-folder-tabs .admin-folder-tab { flex: 0 0 auto; }
 .admin-app .admin-tab-row .admin-tab { flex: 0 0 auto; justify-content: flex-start; }
 
 @media (max-width: 720px) {

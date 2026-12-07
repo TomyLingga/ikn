@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackdropClose } from '@/lib/backdrop-close';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useCart } from '@/components/CartProvider';
@@ -21,6 +22,7 @@ const paths = shopPaths(true);
 // Harga ditampilkan dalam mata uang item (IDR/USD mengikuti pasar customer, ASUMSI A-86).
 export default function CustomerCart() {
   const [isOpen, setIsOpen] = useState(false);
+  const overlayClose = useBackdropClose(() => setIsOpen(false));
   const { items, count, subtotal, remove, updateQty, ready, currency, notice, dismissNotice, groups } = useCart();
   const { lang } = useLang();
   const t = (id: string, en: string) => (lang === 'en' ? en : id);
@@ -97,7 +99,7 @@ export default function CustomerCart() {
       </button>
 
       {isOpen && createPortal(
-        <div className={styles.overlay} onClick={() => setIsOpen(false)}>
+        <div className={styles.overlay} {...overlayClose}>
           <div
             className={styles.drawer}
             role="dialog"

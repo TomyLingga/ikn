@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackdropClose } from '@/lib/backdrop-close';
 
 // Generic admin modal (backdrop + card). Rendered through a portal into <body>
 // so nested modals (e.g. the media library inside a section form) are not
@@ -21,12 +22,15 @@ export default function AdminModal({ title, onClose, children, small = false, wi
     setMounted(true);
   }, []);
 
+  // Menyeret untuk memblok teks lalu melepas di luar kotak tidak menutup modal.
+  const backdrop = useBackdropClose(onClose);
+
   if (!mounted) return null;
 
   const style: CSSProperties | undefined = width ? { width: `min(100%, ${width}px)` } : undefined;
 
   return createPortal(
-    <div className="admin-modal-backdrop" onClick={onClose}>
+    <div className="admin-modal-backdrop" {...backdrop}>
       <div
         className={`admin-modal${small ? ' admin-modal-small' : ''}`}
         style={style}

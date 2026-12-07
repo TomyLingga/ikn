@@ -364,7 +364,8 @@
 
 :global([data-theme='dark']) .send { color: #06121f; }
 
-.send:hover:not(:disabled) { background: var(--primary-deep); }
+.send:hover:not(:disabled) { background: var(--primary-deep); color: #fff; }
+:global([data-theme='dark']) .send:hover:not(:disabled) { color: #fff; }
 .send:active:not(:disabled) { transform: scale(0.95); }
 .send:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .send:disabled { background: var(--line-strong); cursor: not-allowed; }

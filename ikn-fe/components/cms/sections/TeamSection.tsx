@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackdropClose } from '@/lib/backdrop-close';
 import Image from 'next/image';
 import Icon from '@/components/Icon';
 import { useLang } from '@/components/LanguageProvider';
@@ -147,6 +148,7 @@ export default function TeamSection({ section }: { section: PageSection }) {
 }
 
 function TeamDetail({ person, group, lang, onClose }: { person: TeamMember; group: string; lang: 'id' | 'en'; onClose: () => void }) {
+  const backdrop = useBackdropClose(onClose);
   const name = asText(person.name);
   const position = tr(person.position, lang);
   const education = tr(person.education, lang);
@@ -159,7 +161,7 @@ function TeamDetail({ person, group, lang, onClose }: { person: TeamMember; grou
   const empty = en ? 'Information not yet available.' : 'Informasi belum tersedia.';
 
   return (
-    <div className="team-modal site-v2" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
+    <div className="team-modal site-v2" role="dialog" aria-modal="true" aria-label={name} {...backdrop}>
       <div className="team-modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="team-modal-top">
           <span className="team-modal-group">{group}</span>

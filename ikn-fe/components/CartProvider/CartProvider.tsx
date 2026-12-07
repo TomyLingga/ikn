@@ -13,6 +13,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLang } from '@/components/LanguageProvider';
+import { toastWarn } from '@/components/Toast';
 import { api, ApiError, fieldErrors } from '@/lib/api';
 import { applyGroupingConflict, groupCartItems, type CartGroup } from '@/lib/cart-categories';
 import { productPrice } from '@/lib/commerce';
@@ -63,6 +64,9 @@ const REGROUP_WINDOW_MS = 60000;
 
 const categoryRef = (category: Product['category']): CartItem['category'] => (category ? { slug: category.slug, name: category.name } : null);
 const factoryRef = (factory: Product['factory'] | null | undefined): CartItem['factory'] => (factory ? { code: factory.code, name: factory.name } : null);
+/** Batas jumlah di keranjang: stok tersedia; null untuk produk yang dibuat sesuai pesanan. */
+const stockLimit = (product: Pick<Product, 'stockStatus' | 'available'>): number | null =>
+  product.stockStatus === 'made_to_order' ? null : Math.max(0, Math.floor(product.available || 0));
 
 /** Produk boleh dimasukkan keranjang: harga tetap di mata uang pengunjung, published, dan stok tersedia. */
 export function isSellable(product: Pick<Product, 'priceMode' | 'available' | 'stockStatus' | 'currency' | 'price' | 'promoPrice' | 'effectivePrice' | 'priceUsd'>): boolean {
@@ -87,6 +91,7 @@ function toCartItem(product: Product, qty: number): CartItem {
     currency: price.currency,
     category: categoryRef(product.category),
     factory: factoryRef(product.factory),
+    maxQty: stockLimit(product),
   };
 }
 
@@ -113,6 +118,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const retries = useRef(0);
   const [splitFactories, setSplitFactories] = useState(false);
   const itemsRef = useRef<CartItem[]>([]);
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const splitRef = useRef(false);
   const regroupTimes = useRef<number[]>([]);
   // Penyegaran kategori/pabrik per slug: sedang berjalan, dan categoryId terakhir yang sudah disegarkan (cegah putaran).
@@ -190,7 +197,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setItems((prev) =>
           prev.map((item) => {
             const product = found.get(item.slug);
-            if (product) return { ...item, category: categoryRef(product.category), factory: factoryRef(product.factory) };
+            if (product) return { ...item, category: categoryRef(product.category), factory: factoryRef(product.factory), maxQty: stockLimit(product) };
             if (gone.has(item.slug)) return { ...item, category: item.category ?? null, factory: item.factory ?? null };
             return item;
           }),
@@ -228,20 +235,51 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!isSellable(product)) return false;
     const moq = Math.max(1, product.moq || 1);
     const wanted = Math.max(moq, Math.floor(qty) || moq);
-    setItems((prev) => {
-      const found = prev.find((i) => i.slug === product.slug);
-      if (found) {
-        return prev.map((i) => (i.slug === product.slug ? { ...toCartItem(product, i.qty + wanted) } : i));
-      }
-      return [...prev, toCartItem(product, wanted)];
-    });
+    // Jumlah di keranjang (yang sudah ada + yang ditambahkan) tidak boleh melebihi stok tersedia.
+    const limit = stockLimit(product);
+    const inCart = itemsRef.current.find((i) => i.slug === product.slug)?.qty ?? 0;
+    const total = limit === null ? inCart + wanted : Math.min(inCart + wanted, limit);
+    const unit = product.unit || '';
+    if (limit !== null && (total <= inCart || total < moq)) {
+      toastWarn(
+        langRef.current === 'en' ? 'Cannot add more than the available stock' : 'Tidak bisa menambah melebihi stok',
+        langRef.current === 'en'
+          ? `Available: ${limit.toLocaleString('en-US')} ${unit}${inCart ? `, ${inCart.toLocaleString('en-US')} already in your cart` : ''}.`
+          : `Stok tersedia ${limit.toLocaleString('id-ID')} ${unit}${inCart ? `, ${inCart.toLocaleString('id-ID')} sudah ada di keranjang` : ''}.`,
+      );
+      return false;
+    }
+    if (total < inCart + wanted) {
+      toastWarn(
+        langRef.current === 'en' ? 'Quantity adjusted to the available stock' : 'Jumlah disesuaikan dengan stok',
+        langRef.current === 'en' ? `Your cart now holds ${total.toLocaleString('en-US')} ${unit}, the stock available.` : `Keranjang kini berisi ${total.toLocaleString('id-ID')} ${unit}, sesuai stok tersedia.`,
+      );
+    }
+    // Ref diperbarui seketika agar dua klik beruntun tidak sama-sama membaca jumlah lama.
+    const prev = itemsRef.current;
+    const nextItems = prev.some((i) => i.slug === product.slug)
+      ? prev.map((i) => (i.slug === product.slug ? toCartItem(product, total) : i))
+      : [...prev, toCartItem(product, total)];
+    itemsRef.current = nextItems;
+    setItems(nextItems);
     return true;
   }, []);
 
   const updateQty = useCallback((slug: string, qty: number) => {
-    setItems((prev) =>
-      prev.map((i) => (i.slug === slug ? { ...i, qty: Math.max(i.moq || 1, Math.floor(qty) || 0) } : i)),
-    );
+    const current = itemsRef.current.find((i) => i.slug === slug);
+    const wanted = Math.max(current?.moq || 1, Math.floor(qty) || 0);
+    // Batas stok (item lama tanpa maxQty belum dibatasi sampai datanya dimuat ulang).
+    const limit = current?.maxQty ?? null;
+    const next = limit === null ? wanted : Math.min(wanted, Math.max(current?.moq || 1, limit));
+    if (current && next < wanted) {
+      toastWarn(
+        langRef.current === 'en' ? 'Cannot exceed the available stock' : 'Tidak bisa melebihi stok',
+        langRef.current === 'en' ? `Available: ${Number(limit).toLocaleString('en-US')} ${current.unit}.` : `Stok tersedia ${Number(limit).toLocaleString('id-ID')} ${current.unit}.`,
+      );
+    }
+    const nextItems = itemsRef.current.map((i) => (i.slug === slug ? { ...i, qty: next } : i));
+    itemsRef.current = nextItems;
+    setItems(nextItems);
   }, []);
 
   const remove = useCallback((slug: string) => {
@@ -256,7 +294,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(() => setItems([]), []);
 
   // Item lama (sebelum kategori/pabrik disimpan di keranjang) dilengkapi per produk; gagal jaringan = dicoba lagi.
-  const missingKey = items.filter((i) => i.category === undefined || i.factory === undefined).map((i) => i.slug).join('|');
+  const missingKey = items.filter((i) => i.category === undefined || i.factory === undefined || i.maxQty === undefined).map((i) => i.slug).join('|');
   useEffect(() => {
     if (!ready || !missingKey) return;
     refreshItems(missingKey.split('|'));

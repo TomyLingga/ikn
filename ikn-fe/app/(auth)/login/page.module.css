@@ -382,6 +382,7 @@
 
 .primaryButton:hover:not(:disabled) {
   background: var(--primary-deep);
+  color: #fff; /* --primary-deep selalu gelap; teks --on-primary gelap di mode gelap */
   box-shadow: 0 14px 28px -12px color-mix(in srgb, var(--primary) 80%, transparent);
 }
 
