@@ -98,6 +98,12 @@ class MailSettingsTest extends TestCase
         $this->assertNull(config('mail.mailers.smtp.encryption'));
         $this->assertSame('rahasia-webmail', config('mail.mailers.smtp.password'));
 
+        // Over HTTP an emptied field arrives as null: still "none", not the saved ssl/username.
+        $configurator->apply(['encryption' => null, 'username' => null]);
+        $this->assertNull(config('mail.mailers.smtp.encryption'));
+        $this->assertNull(config('mail.mailers.smtp.username'));
+        $this->assertNull(config('mail.mailers.smtp.password'));
+
         app(SettingsService::class)->update(['mail' => ['mode' => 'off']]);
         $this->assertSame('off', $configurator->refresh());
         $this->assertSame('array', config('mail.default'));

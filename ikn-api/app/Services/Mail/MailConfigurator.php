@@ -72,9 +72,9 @@ class MailConfigurator
 
         if ($override) {
             foreach (self::KEYS as $key) {
-                // redirect_to yang dikosongkan di form tiba sebagai null (ConvertEmptyStringsToNull): itu berarti
-                // "tanpa pengalihan", bukan "pakai yang tersimpan".
-                if ($key === 'redirect_to' && array_key_exists($key, $override) && $override[$key] === null) {
+                // A field emptied in the form arrives as null (ConvertEmptyStringsToNull). For these keys that means
+                // "none" (no redirect, no encryption, no login), not "use the saved value".
+                if (in_array($key, ['redirect_to', 'encryption', 'username', 'password'], true) && array_key_exists($key, $override) && $override[$key] === null) {
                     $mail[$key] = '';
                     continue;
                 }
